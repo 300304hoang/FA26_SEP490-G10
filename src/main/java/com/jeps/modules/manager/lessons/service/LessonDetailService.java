@@ -810,6 +810,7 @@ public class LessonDetailService {
         form.put("title", lesson == null ? "" : lesson.title());
         form.put("sectionName", lesson == null ? "" : value(lesson.sectionName()));
         form.put("description", lesson == null ? "" : value(lesson.description()));
+        form.put("lessonDescription", form.get("description"));
         form.put("passage", lesson == null ? "" : value(lesson.content()));
         form.put("durationMinutes", lesson == null ? "" : lesson.durationMinutes());
         form.put("freePreview", lesson != null && lesson.freePreview());
@@ -1048,6 +1049,72 @@ public class LessonDetailService {
             }
         }
         return form;
+    }
+
+    /**
+     * Form điền sẵn âm Hán Việt và câu ví dụ lấy từ thư viện cho từ chưa có. Người dùng không sửa các ô đó thì vẫn lưu
+     * trống như cũ, để việc mở bài ra rồi lưu lại không làm thay đổi nội dung bài.
+     */
+    public void keepBlankWordFields(LessonRow lesson, MultiValueMap<String, String> params) {
+        LessonDetail detail = findDetail(lesson.id()).orElse(null);
+        Map<String, Map<?, ?>> stored = byWord(payloadOf(detail).get("words"));
+        if (stored.isEmpty()) return;
+        Map<String, Map<?, ?>> filled = byWord(buildForm(SkillTypeEnum.VOCABULARY, null, lesson, detail).get("words"));
+        List<String> words = params.getOrDefault("word", List.of());
+        for (List<String> group : List.of(List.of("hanviet"), List.of("wordExample", "wordExampleVi"))) {
+            if (group.stream().anyMatch(field -> params.getOrDefault(field, List.of()).size() != words.size())) continue;
+            for (int i = 0; i < words.size(); i++) {
+                int row = i;
+                Map<?, ?> old = stored.get(value(words.get(i)));
+                Map<?, ?> shown = filled.get(value(words.get(i)));
+                if (old == null || shown == null) continue;
+                boolean untouched = group.stream().allMatch(field -> storedWordField(old, field).isBlank()
+                        && string(shown, field).equals(value(params.get(field).get(row))));
+                if (!untouched) continue;
+                for (String field : group) {
+                    List<String> column = new ArrayList<>(params.get(field));
+                    column.set(row, "");
+                    params.put(field, column);
+                }
+            }
+        }
+    }
+
+    private String storedWordField(Map<?, ?> word, String field) {
+        List<String> names = switch (field) {
+            case "wordExample" -> List.of("wordExample", "example", "example_sentence");
+            case "wordExampleVi" -> List.of("wordExampleVi", "exampleVi", "example_vi");
+            default -> List.of(field);
+        };
+        return names.stream().map(name -> string(word, name)).filter(text -> !text.isBlank()).findFirst().orElse("");
+    }
+
+    private Map<String, Map<?, ?>> byWord(Object rows) {
+        Map<String, Map<?, ?>> words = new LinkedHashMap<>();
+        if (rows instanceof List<?> list) {
+            for (Object row : list) if (row instanceof Map<?, ?> word) words.putIfAbsent(string(word, "word"), word);
+        }
+        return words;
+    }
+
+    private Map<String, Object> payloadOf(LessonDetail detail) {
+        if (detail == null || detail.payload() == null || detail.payload().isBlank()) return Map.of();
+        try {
+            return objectMapper.readValue(detail.payload(), MAP_TYPE);
+        } catch (Exception exception) {
+            return Map.of();
+        }
+    }
+
+    /** Mục thư viện bài đang liên kết; vẫn giữ khi form không gửi lên và từ hoặc mẫu đầu tiên của bài không đổi. */
+    public Optional<Long> storedLibraryLink(long lessonId, SkillTypeEnum skill, MultiValueMap<String, String> params) {
+        String key = skill == SkillTypeEnum.VOCABULARY ? "word" : skill == SkillTypeEnum.GRAMMAR ? "pattern" : null;
+        LessonDetail detail = key == null ? null : findDetail(lessonId).orElse(null);
+        if (detail == null || detail.sourceEntryId() == null) return Optional.empty();
+        Map<String, Object> payload = payloadOf(detail);
+        Object rows = payload.get(skill == SkillTypeEnum.VOCABULARY ? "words" : "grammars");
+        Map<?, ?> first = rows instanceof List<?> list && !list.isEmpty() && list.get(0) instanceof Map<?, ?> row ? row : payload;
+        return string(first, key).equals(first(params, key)) ? Optional.of(detail.sourceEntryId()) : Optional.empty();
     }
 
     /**

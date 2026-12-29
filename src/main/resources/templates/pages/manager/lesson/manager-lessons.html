@@ -3,225 +3,38 @@
     activeMenu='manager-lessons',
     content=~{::#mainContent}
 )}">
-    <div id="mainContent" class="lesson-page">
-    <th:block th:replace="~{fragments/components/exam-maintenance :: confirmation}"></th:block>
+    <div id="mainContent" class="lesson-page cs-page">
+        <link rel="stylesheet" th:href="@{/css/content-studio.css(v='2')}">
 
-        <div class="lesson-page-heading">
+        <header class="cs-head">
             <div>
-                <h2 class="lesson-page-title">Quản lý bài học</h2>
-                <p class="lesson-page-subtitle">Quản lý nội dung theo khóa học và từng kỹ năng JLPT</p>
+                <h1>Quản lý bài học</h1>
+                <p th:if="${selectedCourse != null}"
+                   th:text="|${lessonStats.chapterCount} chương · ${lessonStats.totalLessons} bài học${#lists.isEmpty(examLessonIds) ? '' : ' · ' + #lists.size(examLessonIds) + ' bài thi'}|">2 chương · 8 bài học</p>
             </div>
-            <div class="lesson-page-summary" th:if="${selectedCourse != null}">
-                <i class="bi bi-journal-text" aria-hidden="true"></i>
-                <span>Tổng: <strong th:text="${courseLessonCount}">0</strong> bài học</span>
+            <div class="cs-course dropdown">
+                <span class="cs-label" id="coursePickerLabel">Khóa học</span>
+                <button class="cs-btn cs-course-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false"
+                    id="coursePicker" aria-labelledby="coursePickerLabel coursePicker" th:disabled="${#lists.isEmpty(courses)}">
+                    <span th:text="${selectedCourse != null ? selectedCourse.title + ' (' + selectedCourse.level + ')' : 'Chưa có khóa học'}">JLPT N5</span>
+                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end mt-2" style="min-width:320px;">
+                    <li th:each="course : ${courses}">
+                        <a class="dropdown-item lesson-course-option" th:href="@{/manager/lessons(courseId=${course.id})}"
+                            th:classappend="${selectedCourse != null and course.id == selectedCourse.id} ? 'active' : ''">
+                            <span th:text="${course.title}">Khóa học</span>
+                            <span class="lesson-course-option-meta">
+                                <span class="lesson-level-chip" th:text="${course.level}">N5</span>
+                                <span class="small" th:text="|${course.lessonCount} bài|">5 bài</span>
+                            </span>
+                        </a>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><a class="dropdown-item d-flex align-items-center gap-2" th:href="@{/manager/courses}">Quản lý khóa học <i class="bi bi-arrow-right" aria-hidden="true"></i></a></li>
+                </ul>
             </div>
-        </div>
-
-        <style>
-            .lesson-field.is-invalid,
-            .reading-rich-editor.is-invalid {
-                border-color: #dc3545 !important;
-                background-color: #fff8f8 !important;
-                box-shadow: 0 0 0 0.2rem rgba(220, 53, 69, 0.15) !important;
-            }
-
-            .lesson-field-feedback {
-                display: block;
-                width: 100%;
-                margin-top: 0.25rem;
-                font-size: 0.8125rem;
-                color: #dc3545;
-                font-weight: 500;
-            }
-
-            .lesson-modal-alert {
-                border-left: 4px solid #dc3545;
-            }
-
-            .lesson-client-alert {
-                border-left: 4px solid #dc3545;
-            }
-
-            .lesson-filter-card {
-                border: 1px solid #E2E8F0;
-                border-radius: 1rem;
-                background: #FFFFFF;
-                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-            }
-
-            .lesson-filter-card .form-control,
-            .lesson-filter-card .form-select {
-                border-radius: 0.625rem;
-                font-size: 0.875rem;
-                border-color: #CBD5E1;
-            }
-
-            .lesson-filter-card .form-control:focus,
-            .lesson-filter-card .form-select:focus {
-                border-color: #2563EB;
-                box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.12);
-            }
-
-            .manager-skill-lessons.is-filtered .manager-lesson-drag-handle {
-                opacity: 0.35;
-                cursor: not-allowed;
-                pointer-events: none;
-            }
-
-            #lessonEmptyFilterState {
-                border: 2px dashed #CBD5E1;
-                border-radius: 1rem;
-                background: #F8FAFC;
-            }
-
-            /* Thống kê bài học */
-            .lesson-stat-card {
-                border-radius: 1rem;
-                border: 1px solid #E2E8F0;
-                background: #FFFFFF;
-                padding: 1.15rem 0.85rem;
-                transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
-                position: relative;
-                cursor: pointer;
-                height: 100%;
-                display: flex;
-                flex-direction: column;
-                justify-content: center;
-                align-items: center;
-                text-align: center;
-                gap: 0.75rem;
-            }
-
-            .lesson-stat-card:hover {
-                transform: translateY(-2px);
-                box-shadow: 0 8px 20px -4px rgba(23, 59, 87, 0.12);
-                border-color: #94A3B8;
-            }
-
-            .lesson-stat-card.is-active-filter {
-                border-color: #2563EB;
-                background: #F0F7FF;
-                box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
-            }
-
-            .lesson-stat-label {
-                font-size: 0.825rem;
-                text-transform: uppercase;
-                letter-spacing: 0.06em;
-                font-weight: 700;
-                color: #475569;
-                line-height: 1.2;
-                width: 100%;
-                text-align: center;
-            }
-
-            .lesson-stat-content {
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 0.85rem;
-                width: 100%;
-            }
-
-            .lesson-stat-icon {
-                width: 72px;
-                height: 72px;
-                min-width: 72px;
-                min-height: 72px;
-                aspect-ratio: 1 / 1;
-                border-radius: 18px;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                font-size: 2.35rem;
-                font-weight: 700;
-                flex-shrink: 0;
-                box-shadow: 0 3px 8px rgba(0, 0, 0, 0.05);
-            }
-
-            .lesson-stat-icon.icon-total {
-                background-color: #E8F1F8;
-                color: var(--navy-dark);
-                font-size: 2.25rem;
-            }
-
-            .lesson-stat-icon.icon-vocab {
-                background-color: #E6F6F4;
-                color: #0D9488;
-            }
-
-            .lesson-stat-icon.icon-kanji {
-                background-color: #FEF3C7;
-                color: #D97706;
-            }
-
-            .lesson-stat-icon.icon-grammar {
-                background-color: #F1EDFA;
-                color: #7C3AED;
-            }
-
-            .lesson-stat-icon.icon-reading {
-                background-color: #E0F2FE;
-                color: #0284C7;
-            }
-
-            .lesson-stat-icon.icon-listening {
-                background-color: #FFE4E6;
-                color: #E11D48;
-            }
-
-            .lesson-stat-details {
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                justify-content: center;
-                text-align: center;
-                min-width: 65px;
-            }
-
-            .lesson-stat-value {
-                font-size: 2.35rem;
-                font-weight: 800;
-                line-height: 1;
-                color: var(--navy-dark);
-            }
-
-            .lesson-stat-sublabel {
-                font-size: 0.825rem;
-                color: #64748B;
-                line-height: 1.2;
-                margin-top: 0.25rem;
-                font-weight: 500;
-                white-space: nowrap;
-            }
-
-            .lesson-stat-meta-strip {
-                background: #F8FAFC;
-                border: 1px solid #E2E8F0;
-                border-radius: 0.75rem;
-                padding: 0.65rem 1rem;
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                gap: 1.25rem;
-                font-size: 0.85rem;
-                color: #475569;
-            }
-
-            .lesson-stat-pill {
-                display: inline-flex;
-                align-items: center;
-                gap: 0.35rem;
-                cursor: pointer;
-                transition: color 0.15s ease;
-                text-decoration: none;
-                color: inherit;
-            }
-
-            .lesson-stat-pill:hover {
-                color: #2563EB;
-            }
-        </style>
+        </header>
 
         <div class="alert alert-success py-2" role="status" th:if="${lessonSuccess}" th:text="${lessonSuccess}"></div>
         <div class="alert alert-danger py-2" role="alert" th:if="${lessonError != null and !modalOpen}"
@@ -229,704 +42,240 @@
         <div class="alert alert-warning py-2" role="alert" th:if="${loadError}" th:text="${loadError}"></div>
         <div class="alert alert-warning py-2" role="alert" th:if="${libraryError}" th:text="${libraryError}"></div>
 
-        <div class="lesson-context">
-            <div class="lesson-context-group">
-                <span class="lesson-context-label" id="coursePickerLabel">Khóa học</span>
-                <div class="dropdown">
-                    <button class="lesson-course-select" type="button" data-bs-toggle="dropdown" aria-expanded="false"
-                        aria-labelledby="coursePickerLabel" th:disabled="${#lists.isEmpty(courses)}">
-                        <strong th:text="${selectedCourse != null ? selectedCourse.title : 'Chưa có khóa học'}">JLPT N5
-                            Complete Course</strong>
-                        <span class="lesson-level-chip" th:if="${selectedCourse != null}"
-                            th:text="${selectedCourse.level}">N5</span>
-                        <i class="bi bi-chevron-down" style="font-size:0.65rem;color:#94A3B8;"></i>
-                    </button>
-                    <ul class="dropdown-menu shadow-sm border-0 rounded-3 mt-2" style="min-width:320px;">
-                        <li th:each="course : ${courses}">
-                            <a class="dropdown-item lesson-course-option"
-                                th:href="@{/manager/lessons(courseId=${course.id})}"
-                                th:classappend="${selectedCourse != null and course.id == selectedCourse.id} ? 'active' : ''">
-                                <span th:text="${course.title}">Khóa học</span>
-                                <span class="lesson-course-option-meta">
-                                    <span class="lesson-level-chip" th:text="${course.level}">N5</span>
-                                    <span class="text-muted" style="font-size:0.75rem;"
-                                        th:text="|${course.lessonCount} bài|">5 bài</span>
-                                </span>
-                            </a>
-                        </li>
-                        <li th:if="${#lists.isEmpty(courses)}">
-                            <span class="dropdown-item-text text-muted small">Chưa có khóa học trong database.</span>
-                        </li>
-                    </ul>
+        <th:block th:replace="~{fragments/components/course-version :: panel(${courseVersionState}, ${selectedCourseId}, 'lessons')}"></th:block>
+
+        <!-- Tìm kiếm và bộ lọc -->
+        <form id="lessonFilterForm" class="cs-filter" method="get" th:action="@{/manager/lessons}" th:if="${selectedCourse != null}"
+              th:with="moreOpen=${!#strings.isEmpty(filterChapter) or !#strings.isEmpty(filterFree) or filterSkill == 'FLASHCARD' or filterSkill == 'PRACTICE'}">
+            <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+            <div class="cs-filter-main">
+                <div class="cs-chips" role="group" aria-label="Lọc nhanh theo loại bài">
+                    <button type="button" class="cs-chip js-stat-card" data-stat-skill="">Tất cả <b th:text="${lessonStats.totalLessons}">0</b></button>
+                    <button type="button" class="cs-chip js-stat-card" data-stat-skill="VOCABULARY">Từ vựng <b th:text="${lessonStats.vocabCount}">0</b></button>
+                    <button type="button" class="cs-chip js-stat-card" data-stat-skill="KANJI">Hán tự <b th:text="${lessonStats.kanjiCount}">0</b></button>
+                    <button type="button" class="cs-chip js-stat-card" data-stat-skill="GRAMMAR">Ngữ pháp <b th:text="${lessonStats.grammarCount}">0</b></button>
+                    <button type="button" class="cs-chip js-stat-card" data-stat-skill="READING">Đọc hiểu <b th:text="${lessonStats.readingCount}">0</b></button>
+                    <button type="button" class="cs-chip js-stat-card" data-stat-skill="LISTENING">Nghe hiểu <b th:text="${lessonStats.listeningCount}">0</b></button>
+                    <button type="button" class="cs-chip js-stat-card" data-stat-skill="OTHER" th:if="${lessonStats.otherCount > 0}">Khác <b th:text="${lessonStats.otherCount}">0</b></button>
+                </div>
+                <button type="button" class="cs-btn" data-bs-toggle="collapse" data-bs-target="#lessonMoreFilters" aria-controls="lessonMoreFilters"
+                        th:attr="aria-expanded=${moreOpen}"><i class="bi bi-sliders" aria-hidden="true"></i>Lọc</button>
+                <div class="cs-search">
+                    <label class="visually-hidden" for="lessonSearchInput">Tìm bài học</label>
+                    <input id="lessonSearchInput" name="search" class="cs-input" type="search" placeholder="Tìm bài học" th:value="${searchQuery}">
+                    <button id="lessonFilterSubmit" type="submit" aria-label="Tìm" title="Tìm"><i class="bi bi-search" aria-hidden="true"></i></button>
                 </div>
             </div>
-            <div class="lesson-context-actions">
-                <span class="lesson-context-meta" th:text="|${courseLessonCount} bài học · 5 kỹ năng|">12 bài học · 5 kỹ
-                    năng</span>
-                <a class="lesson-context-link" th:href="@{/manager/courses}">
-                    Quản lý khóa học <i class="bi bi-arrow-right"></i>
-                </a>
+            <div class="collapse" id="lessonMoreFilters" th:classappend="${moreOpen} ? 'show'">
+                <div class="cs-card cs-filter-more">
+                    <label class="cs-field"><span>Loại bài</span>
+                        <select id="lessonSkillFilter" name="filterSkill" class="cs-input">
+                            <option value="">Tất cả</option>
+                            <option value="VOCABULARY" th:selected="${filterSkill == 'VOCABULARY'}">Từ vựng</option>
+                            <option value="KANJI" th:selected="${filterSkill == 'KANJI'}">Hán tự</option>
+                            <option value="GRAMMAR" th:selected="${filterSkill == 'GRAMMAR'}">Ngữ pháp</option>
+                            <option value="READING" th:selected="${filterSkill == 'READING'}">Đọc hiểu</option>
+                            <option value="LISTENING" th:selected="${filterSkill == 'LISTENING'}">Nghe hiểu</option>
+                            <option value="OTHER" th:if="${lessonStats.otherCount > 0}" th:selected="${filterSkill == 'OTHER'}">Bài học khác</option>
+                            <option value="FLASHCARD" th:selected="${filterSkill == 'FLASHCARD'}">Flashcard</option>
+                            <option value="PRACTICE" th:selected="${filterSkill == 'PRACTICE'}">Luyện tập</option>
+                        </select></label>
+                    <label class="cs-field"><span>Chương</span>
+                        <select id="lessonChapterFilter" name="filterChapter" class="cs-input">
+                            <option value="">Tất cả</option>
+                            <option th:each="cName : ${chapterNames}" th:value="${cName}" th:text="${cName}" th:selected="${cName == filterChapter}"></option>
+                        </select></label>
+                    <label class="cs-field"><span>Học thử</span>
+                        <select id="lessonFreeFilter" name="filterFree" class="cs-input">
+                            <option value="">Tất cả</option>
+                            <option value="FREE" th:selected="${filterFree == 'FREE'}">Miễn phí</option>
+                            <option value="PAID" th:selected="${filterFree == 'PAID'}">Có phí</option>
+                        </select></label>
+                    <div class="cs-actions">
+                        <button class="cs-btn cs-btn-primary" type="submit">Lọc</button>
+                        <a id="lessonFilterReset" class="cs-btn" th:href="@{/manager/lessons(courseId=${selectedCourseId})}">Xóa bộ lọc</a>
+                    </div>
+                </div>
             </div>
+            <div id="lessonFilterActiveBadge" class="cs-filter-state" role="status" style="display:none;">
+                <span>Đang lọc: <strong id="lessonVisibleCount" th:text="${courseLessonCount}">0</strong> / <span id="lessonTotalCount" th:text="${courseLessonCount}">0</span> bài học</span>
+            </div>
+        </form>
+
+        <div id="lessonEmptyFilterState" class="cs-card cs-empty" style="display:none;">
+            <p class="mb-3">Không có bài học nào phù hợp với bộ lọc.</p>
+            <button type="button" class="cs-btn" id="lessonEmptyResetBtn">Xóa bộ lọc</button>
         </div>
 
-        <!-- Thống kê bài học của khóa học -->
-        <section class="lesson-stats-section mb-4" th:if="${selectedCourse != null and lessonStats != null}">
-            <div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-3 mb-2">
-                <!-- 1. Tổng số bài học -->
-                <div class="col">
-                    <div class="lesson-stat-card js-stat-card" data-stat-skill=""
-                        th:title="|Tổng cộng ${lessonStats.totalLessons} bài học (${lessonStats.activeCount} hiện, ${lessonStats.inactiveCount} ẩn). Bấm để xem tất cả|">
-                        <div class="lesson-stat-label">Tổng số bài học</div>
-                        <div class="lesson-stat-content">
-                            <span class="lesson-stat-icon icon-total"><i class="bi bi-collection"></i></span>
-                            <div class="lesson-stat-details">
-                                <div class="lesson-stat-value" th:text="${lessonStats.totalLessons}">0</div>
-                                <div class="lesson-stat-sublabel">bài học</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 2. Từ vựng (Vocabulary) -->
-                <div class="col">
-                    <div class="lesson-stat-card js-stat-card" data-stat-skill="VOCABULARY"
-                        title="Bấm để lọc bài Từ vựng">
-                        <div class="lesson-stat-label">Từ vựng</div>
-                        <div class="lesson-stat-content">
-                            <span class="lesson-stat-icon icon-vocab">語</span>
-                            <div class="lesson-stat-details">
-                                <div class="lesson-stat-value" th:text="${lessonStats.vocabCount}">0</div>
-                                <div class="lesson-stat-sublabel">bài học</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 3. Hán tự (Kanji) -->
-                <div class="col">
-                    <div class="lesson-stat-card js-stat-card" data-stat-skill="KANJI" title="Bấm để lọc bài Hán tự">
-                        <div class="lesson-stat-label">Hán tự</div>
-                        <div class="lesson-stat-content">
-                            <span class="lesson-stat-icon icon-kanji">字</span>
-                            <div class="lesson-stat-details">
-                                <div class="lesson-stat-value" th:text="${lessonStats.kanjiCount}">0</div>
-                                <div class="lesson-stat-sublabel">bài học</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 4. Ngữ pháp (Grammar) -->
-                <div class="col">
-                    <div class="lesson-stat-card js-stat-card" data-stat-skill="GRAMMAR"
-                        title="Bấm để lọc bài Ngữ pháp">
-                        <div class="lesson-stat-label">Ngữ pháp</div>
-                        <div class="lesson-stat-content">
-                            <span class="lesson-stat-icon icon-grammar">文</span>
-                            <div class="lesson-stat-details">
-                                <div class="lesson-stat-value" th:text="${lessonStats.grammarCount}">0</div>
-                                <div class="lesson-stat-sublabel">bài học</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 5. Đọc hiểu (Reading) -->
-                <div class="col">
-                    <div class="lesson-stat-card js-stat-card" data-stat-skill="READING"
-                        title="Bấm để lọc bài Đọc hiểu">
-                        <div class="lesson-stat-label">Đọc hiểu</div>
-                        <div class="lesson-stat-content">
-                            <span class="lesson-stat-icon icon-reading">読</span>
-                            <div class="lesson-stat-details">
-                                <div class="lesson-stat-value" th:text="${lessonStats.readingCount}">0</div>
-                                <div class="lesson-stat-sublabel">bài học</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 6. Nghe hiểu (Listening) -->
-                <div class="col">
-                    <div class="lesson-stat-card js-stat-card" data-stat-skill="LISTENING"
-                        title="Bấm để lọc bài Nghe hiểu">
-                        <div class="lesson-stat-label">Nghe hiểu</div>
-                        <div class="lesson-stat-content">
-                            <span class="lesson-stat-icon icon-listening">聴</span>
-                            <div class="lesson-stat-details">
-                                <div class="lesson-stat-value" th:text="${lessonStats.listeningCount}">0</div>
-                                <div class="lesson-stat-sublabel">bài học</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Dải chỉ số mở rộng -->
-            <div class="lesson-stat-meta-strip">
-                <span class="lesson-stat-pill" title="Trạng thái hiển thị bài học">
-                    <i class="bi bi-eye text-primary"></i>
-                    <span>Trạng thái: <strong class="text-success" th:text="${lessonStats.activeCount}">0</strong> hiện
-                        · <strong class="text-muted" th:text="${lessonStats.inactiveCount}">0</strong> ẩn</span>
-                </span>
-                <span class="lesson-stat-pill js-stat-pill" data-stat-skill="FLASHCARD"
-                    title="Bấm để lọc bài có Flashcard">
-                    <i class="bi bi-copy text-primary"></i>
-                    <span>Flashcard: <strong class="text-dark" th:text="${lessonStats.flashcardCount}">0</strong>
-                        bài</span>
-                </span>
-                <span class="lesson-stat-pill js-stat-pill" data-stat-skill="PRACTICE"
-                    title="Bấm để lọc bài Luyện tập / Quiz">
-                    <i class="bi bi-check2-circle text-success"></i>
-                    <span>Luyện tập (Quiz): <strong class="text-dark" th:text="${lessonStats.practiceCount}">0</strong>
-                        bài</span>
-                </span>
-                <span class="lesson-stat-pill js-stat-pill" data-stat-free="FREE"
-                    title="Bấm để lọc bài Học thử miễn phí">
-                    <i class="bi bi-gift text-warning"></i>
-                    <span>Học thử miễn phí: <strong class="text-dark"
-                            th:text="${lessonStats.freePreviewCount}">0</strong> bài</span>
-                </span>
-                <span class="lesson-stat-pill" title="Số lượng chương trong khóa">
-                    <i class="bi bi-folder2 text-secondary"></i>
-                    <span>Chương học: <strong class="text-dark" th:text="${lessonStats.chapterCount}">0</strong>
-                        chương</span>
-                </span>
-                <span class="lesson-stat-pill js-stat-pill" data-stat-skill="OTHER"
-                    th:if="${lessonStats.otherCount > 0}" title="Bấm để lọc bài học khác">
-                    <i class="bi bi-grid text-muted"></i>
-                    <span>Khác: <strong class="text-dark" th:text="${lessonStats.otherCount}">0</strong> bài</span>
-                </span>
-            </div>
-        </section>
-
-        <!-- Bộ lọc & Tìm kiếm bài học -->
-        <div class="kotoba-card p-3 mb-4 lesson-filter-card" th:if="${selectedCourse != null}">
-            <form id="lessonFilterForm" class="row g-2 align-items-center" method="get" th:action="@{/manager/lessons}">
-                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-
-                <!-- Ô tìm kiếm từ khóa -->
-                <div class="col-12 col-md-4 col-lg-3">
-                    <label class="visually-hidden" for="lessonSearchInput">Tìm kiếm bài học</label>
-                    <div class="input-group">
-                        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                        <input id="lessonSearchInput" name="search" class="form-control" type="search"
-                            placeholder="Tìm theo tên bài học, mô tả..." th:value="${searchQuery}">
-                    </div>
-                </div>
-
-                <!-- Lọc theo Chương -->
-                <div class="col-6 col-md-3 col-lg-2">
-                    <label class="visually-hidden" for="lessonChapterFilter">Lọc theo chương</label>
-                    <select id="lessonChapterFilter" name="filterChapter" class="form-select">
-                        <option value="">Tất cả chương</option>
-                        <option th:each="cName : ${chapterNames}" th:value="${cName}" th:text="${cName}"
-                            th:selected="${cName == filterChapter}"></option>
-                    </select>
-                </div>
-
-                <!-- Lọc theo Kỹ năng / Loại bài -->
-                <div class="col-6 col-md-3 col-lg-2">
-                    <label class="visually-hidden" for="lessonSkillFilter">Lọc theo kỹ năng</label>
-                    <select id="lessonSkillFilter" name="filterSkill" class="form-select">
-                        <option value="">Tất cả kỹ năng</option>
-                        <option value="VOCABULARY" th:selected="${filterSkill == 'VOCABULARY'}">Từ vựng (語)</option>
-                        <option value="KANJI" th:selected="${filterSkill == 'KANJI'}">Hán tự (字)</option>
-                        <option value="GRAMMAR" th:selected="${filterSkill == 'GRAMMAR'}">Ngữ pháp (文)</option>
-                        <option value="READING" th:selected="${filterSkill == 'READING'}">Đọc hiểu (読)</option>
-                        <option value="LISTENING" th:selected="${filterSkill == 'LISTENING'}">Nghe hiểu (聴)</option>
-                        <option value="FLASHCARD" th:selected="${filterSkill == 'FLASHCARD'}">Flashcard</option>
-                        <option value="PRACTICE" th:selected="${filterSkill == 'PRACTICE'}">Luyện tập (Quiz)</option>
-                        <option value="OTHER" th:selected="${filterSkill == 'OTHER'}">Bài học khác (▤)</option>
-                    </select>
-                </div>
-
-                <!-- Lọc theo Trạng thái -->
-                <div class="col-6 col-md-3 col-lg-2">
-                    <label class="visually-hidden" for="lessonStatusFilter">Lọc theo trạng thái</label>
-                    <select id="lessonStatusFilter" name="filterStatus" class="form-select">
-                        <option value="">Tất cả trạng thái</option>
-                        <option value="ACTIVE" th:selected="${filterStatus == 'ACTIVE'}">Đang hiển thị</option>
-                        <option value="INACTIVE" th:selected="${filterStatus == 'INACTIVE'}">Đang ẩn</option>
-                    </select>
-                </div>
-
-                <!-- Lọc theo Học thử / Miễn phí -->
-                <div class="col-6 col-md-3 col-lg-1">
-                    <label class="visually-hidden" for="lessonFreeFilter">Học thử</label>
-                    <select id="lessonFreeFilter" name="filterFree" class="form-select" title="Lọc theo chế độ học thử">
-                        <option value="">Tất cả</option>
-                        <option value="FREE" th:selected="${filterFree == 'FREE'}">Miễn phí</option>
-                        <option value="PAID" th:selected="${filterFree == 'PAID'}">Có phí</option>
-                    </select>
-                </div>
-
-                <!-- Nút Lọc và Xoá như bên quiz management -->
-                <div class="col-12 col-md-6 col-lg-2 d-flex gap-2">
-                    <button id="lessonFilterSubmit" class="btn btn-outline-primary flex-grow-1"
-                        type="submit">Lọc</button>
-                    <a id="lessonFilterReset" class="btn btn-outline-secondary"
-                        th:href="@{/manager/lessons(courseId=${selectedCourseId})}">Xoá</a>
-                </div>
-            </form>
-
-            <!-- Thống kê trạng thái lọc -->
-            <div id="lessonFilterStats"
-                class="d-flex flex-wrap justify-content-between align-items-center mt-3 pt-2 border-top small text-muted">
-                <div class="d-flex align-items-center gap-2">
-                    <span>Hiển thị: <strong id="lessonVisibleCount" class="text-dark"
-                            th:text="${courseLessonCount}">0</strong> / <span id="lessonTotalCount"
-                            th:text="${courseLessonCount}">0</span> bài học</span>
-                    <span id="lessonFilterActiveBadge"
-                        class="badge bg-primary-subtle text-primary border border-primary-subtle" style="display:none;">
-                        <i class="bi bi-funnel-fill me-1"></i>Đang áp dụng bộ lọc
-                    </span>
-                </div>
-                <div id="lessonFilterEmptyMessage" class="text-danger fw-semibold" style="display:none;">
-                    <i class="bi bi-exclamation-circle me-1"></i>Không có bài học nào phù hợp với bộ lọc hiện tại.
-                </div>
-            </div>
-        </div>
-
-        <!-- Empty state khi filter không có kết quả -->
-        <div id="lessonEmptyFilterState" class="kotoba-card p-5 text-center my-4" style="display:none;">
-            <i class="bi bi-search fs-1 text-muted mb-3 d-block"></i>
-            <h5 class="fw-bold text-dark">Không tìm thấy bài học nào phù hợp</h5>
-            <p class="text-muted mb-3">Không có bài học nào thỏa mãn các điều kiện tìm kiếm và bộ lọc đã chọn.</p>
-            <button type="button" class="btn btn-outline-primary btn-sm px-3" id="lessonEmptyResetBtn">
-                <i class="bi bi-arrow-counterclockwise me-1"></i>Xóa bộ lọc để xem tất cả
-            </button>
-        </div>
-
-        <section class="manager-chapters" th:if="${selectedCourse != null}">
-            <div class="manager-chapters-toolbar">
-                <div>
-                    <h2>Chương và bài học</h2>
-                    <p>Tạo chương trước; bài học sẽ lưu tên chương vào trường section_name.</p>
-                </div>
-                <div class="manager-chapters-actions">
-                    <button type="button" class="btn btn-outline-primary btn-sm"
-                            data-bs-toggle="modal" data-bs-target="#addMidtermModal"
-                            th:disabled="${hasMidterm}"
-                            th:title="${hasMidterm} ? 'Khóa học đã có bài thi giữa kỳ' : 'Thêm bài thi giữa kỳ'">
-                        <i class="bi bi-award"></i> Thêm bài giữa kỳ
-                    </button>
-                    <button type="button" class="btn btn-outline-primary btn-sm"
-                            data-bs-toggle="modal" data-bs-target="#addFinalModal"
-                            th:disabled="${hasFinal}"
-                            th:title="${hasFinal} ? 'Khóa học đã có bài thi cuối kỳ' : 'Thêm bài thi cuối kỳ'">
-                        <i class="bi bi-trophy"></i> Thêm bài cuối kỳ
-                    </button>
-                    <button type="button" class="btn btn-primary btn-sm"
-                            data-bs-toggle="modal" data-bs-target="#createChapterModal">
-                        <i class="bi bi-folder-plus"></i> Tạo chương
-                    </button>
-                </div>
-            </div>
-            <!-- Pop-up Tạo chương (giống pop-up Sửa chương) -->
-            <div class="modal fade" id="createChapterModal" tabindex="-1" aria-hidden="true">
-                <div class="modal-dialog modal-dialog-centered">
-                    <div class="modal-content">
-                        <form method="post" th:action="@{/manager/lessons/sections}">
-                            <div class="modal-header">
-                                <h5 class="modal-title">Tạo chương</h5>
-                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
-                            </div>
-                            <div class="modal-body d-grid gap-3">
-                                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                                <label class="form-label mb-0">Tên chương
-                                    <input class="form-control mt-1" name="sectionName" maxlength="150" required
-                                           placeholder="Nhập tên chương mới">
-                                </label>
-                            </div>
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
-                                <button type="submit" class="btn btn-primary">Tạo chương</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-            <form th:each="type : ${orphanExamTypes}" method="post" class="alert alert-warning d-flex flex-wrap gap-2 align-items-center"
-                  th:action="@{/manager/lessons/remove-exam}" data-exam-change="remove" th:data-course-title="${maintenanceTitle}">
+        <section class="cs-chapters" aria-label="Chương và bài học" th:if="${selectedCourse != null}"
+                 th:with="glyphs=${ {VOCABULARY:'語', KANJI:'字', GRAMMAR:'文', READING:'読', LISTENING:'聴', OTHER:'他'} },
+                          kinds=${ {VOCABULARY:'Từ vựng', KANJI:'Hán tự', GRAMMAR:'Ngữ pháp', READING:'Đọc hiểu', LISTENING:'Nghe hiểu', OTHER:'Khác'} },
+                          examStatuses=${ {DRAFT:'Bản nháp', PUBLISHED:'Đã xuất bản', ARCHIVED:'Lưu trữ'} }">
+            <form th:each="type : ${orphanExamTypes}" th:unless="${contentLocked}" method="post" class="alert alert-warning d-flex flex-wrap gap-2 align-items-center mb-0"
+                  th:action="@{/manager/lessons/remove-exam}" data-confirm="Lịch sử thi của học viên vẫn được giữ nguyên."
+                  data-confirm-title="Gỡ đề khỏi khóa học?" data-confirm-ok="Gỡ đề" data-confirm-tone="danger">
                 <input type="hidden" name="courseId" th:value="${selectedCourseId}">
                 <input type="hidden" name="examType" th:value="${type}">
                 <span class="me-auto" th:text="|${type == 'FINAL' ? 'Đề cuối kỳ' : 'Đề giữa kỳ'} vẫn gắn với khóa nhưng không còn bài thi. Gỡ đề để chọn lại.|"></span>
-                <button type="submit" class="btn btn-sm btn-outline-danger">Gỡ đề</button>
+                <button type="submit" class="cs-btn cs-btn-danger">Gỡ đề</button>
             </form>
-            <!-- Pop-up Thêm bài giữa kỳ -->
-            <div class="modal fade" id="addMidtermModal" tabindex="-1" aria-hidden="true">
-                <div class="modal-dialog modal-dialog-centered">
-                    <div class="modal-content">
-                        <form method="post" th:action="@{/manager/lessons/exams/assign}" data-exam-change="assign" th:data-course-title="${maintenanceTitle}">
-                            <div class="modal-header">
-                                <h5 class="modal-title">Thêm bài giữa kỳ</h5>
-                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
-                            </div>
-                            <div class="modal-body d-grid gap-3">
-                                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                                <input type="hidden" name="examType" value="MIDTERM">
-                                <div th:if="${#lists.isEmpty(availableMidtermExams)}" class="alert alert-warning mb-0 small">
-                                    Chưa có đề thi giữa kỳ (MIDTERM) cấp độ <strong th:text="${courseLevel}">N5</strong> nào chưa gắn khóa học.
-                                    Bạn có thể bấm <strong>Tạo đề mới</strong> bên dưới để tạo đề mới.
-                                </div>
-                                <label class="form-label mb-0" th:if="${!#lists.isEmpty(availableMidtermExams)}">Chọn đề thi giữa kỳ
-                                    <select class="form-select mt-1" name="examId" required>
-                                        <option value="" disabled selected>-- Chọn đề thi giữa kỳ --</option>
-                                        <option th:each="exam : ${availableMidtermExams}" th:value="${exam.examId()}"
-                                                th:text="|${exam.title()} (${exam.questionCount()} câu hỏi · ${exam.statusLabel()})|">Đề giữa kỳ</option>
-                                    </select>
-                                </label>
-                            </div>
-                            <div class="modal-footer justify-content-between">
-                                <a class="btn btn-outline-primary"
-                                   th:href="@{/manager/exams/new(examType='MIDTERM', jlptLevel=${courseLevel})}">
-                                    <i class="bi bi-plus-circle me-1"></i>Tạo đề mới
-                                </a>
-                                <div class="d-flex gap-2">
-                                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
-                                    <button type="submit" class="btn btn-primary" th:disabled="${#lists.isEmpty(availableMidtermExams)}">Gắn vào khóa học</button>
-                                </div>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-            <!-- Pop-up Thêm bài cuối kỳ -->
-            <div class="modal fade" id="addFinalModal" tabindex="-1" aria-hidden="true">
-                <div class="modal-dialog modal-dialog-centered">
-                    <div class="modal-content">
-                        <form method="post" th:action="@{/manager/lessons/exams/assign}" data-exam-change="assign" th:data-course-title="${maintenanceTitle}">
-                            <div class="modal-header">
-                                <h5 class="modal-title">Thêm bài cuối kỳ</h5>
-                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
-                            </div>
-                            <div class="modal-body d-grid gap-3">
-                                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                                <input type="hidden" name="examType" value="FINAL">
-                                <div th:if="${#lists.isEmpty(availableFinalExams)}" class="alert alert-warning mb-0 small">
-                                    Chưa có đề thi cuối kỳ (FINAL) cấp độ <strong th:text="${courseLevel}">N5</strong> nào chưa gắn khóa học.
-                                    Bạn có thể bấm <strong>Tạo đề mới</strong> bên dưới để tạo đề mới.
-                                </div>
-                                <label class="form-label mb-0" th:if="${!#lists.isEmpty(availableFinalExams)}">Chọn đề thi cuối kỳ
-                                    <select class="form-select mt-1" name="examId" required>
-                                        <option value="" disabled selected>-- Chọn đề thi cuối kỳ --</option>
-                                        <option th:each="exam : ${availableFinalExams}" th:value="${exam.examId()}"
-                                                th:text="|${exam.title()} (${exam.questionCount()} câu hỏi · ${exam.statusLabel()})|">Đề cuối kỳ</option>
-                                    </select>
-                                </label>
-                            </div>
-                            <div class="modal-footer justify-content-between">
-                                <a class="btn btn-outline-primary"
-                                   th:href="@{/manager/exams/new(examType='FINAL', jlptLevel=${courseLevel})}">
-                                    <i class="bi bi-plus-circle me-1"></i>Tạo đề mới
-                                </a>
-                                <div class="d-flex gap-2">
-                                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
-                                    <button type="submit" class="btn btn-primary" th:disabled="${#lists.isEmpty(availableFinalExams)}">Gắn vào khóa học</button>
-                                </div>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-            <p class="manager-no-course-lessons" th:if="${#lists.isEmpty(chapterGroups)}">Khóa học này hiện chưa có bài
-                học trong database. Tạo chương rồi thêm bài học vào chương đó.</p>
-            <article class="manager-chapter" th:each="chapter, chapterStat : ${chapterGroups}"
-                th:with="examChapter=${examChapters.get(chapter.name)}">
-                <header class="manager-chapter-head" th:classappend="${chapterStat.odd} ? 'is-blue' : 'is-green'"
-                    th:with="canMoveUp=${(examChapter == null or !examChapter.finalExam()) and !chapterStat.first and chapter.lessonCount > 0 and chapter.name != firstMovableChapter},
-                                 canMoveDown=${(examChapter == null or !examChapter.finalExam()) and !chapterStat.last and chapter.lessonCount > 0 and chapter.name != lastMovableChapter}">
-                    <div class="manager-chapter-title">
-                        <h3 th:text="${chapter.name}">Chủ đề 1</h3>
-                        <span th:if="${examChapter != null}" class="badge bg-warning text-dark"
-                            th:text="${examChapter.label()}">Bài thi</span>
-                        <span th:if="${examChapter == null}" class="manager-chapter-count"
-                            th:text="|${chapter.lessonCount} bài học|">0 bài học</span>
-                    </div>
-                    <div class="manager-chapter-tools">
-                        <div class="manager-chapter-order" role="group" aria-label="Đổi vị trí chương"
-                            th:if="${canMoveUp or canMoveDown}">
-                            <form method="post" th:action="@{/manager/lessons/sections/move}" th:if="${canMoveUp}">
-                                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                                <input type="hidden" name="sectionName" th:value="${chapter.name}">
-                                <input type="hidden" name="direction" value="up">
-                                <button type="submit" class="manager-chapter-move" aria-label="Chuyển chương lên"
-                                    title="Chuyển chương lên"><i class="bi bi-chevron-up"
-                                        aria-hidden="true"></i></button>
-                            </form>
-                            <button type="button" class="manager-chapter-move" th:unless="${canMoveUp}" disabled
-                                aria-label="Chương đã ở vị trí đầu" title="Chương đã ở vị trí đầu"><i
-                                    class="bi bi-chevron-up" aria-hidden="true"></i></button>
-                            <form method="post" th:action="@{/manager/lessons/sections/move}" th:if="${canMoveDown}">
-                                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                                <input type="hidden" name="sectionName" th:value="${chapter.name}">
-                                <input type="hidden" name="direction" value="down">
-                                <button type="submit" class="manager-chapter-move" aria-label="Chuyển chương xuống"
-                                    title="Chuyển chương xuống"><i class="bi bi-chevron-down"
-                                        aria-hidden="true"></i></button>
-                            </form>
-                            <button type="button" class="manager-chapter-move" th:unless="${canMoveDown}" disabled
-                                aria-label="Chương đã ở vị trí cuối" title="Chương đã ở vị trí cuối"><i
-                                    class="bi bi-chevron-down" aria-hidden="true"></i></button>
-                        </div>
-                        <div class="manager-chapter-actions"
-                            th:if="${chapter.name != 'Chưa phân chương' and examChapter == null}">
-                            <button type="button" class="manager-chapter-edit" data-bs-toggle="modal"
-                                th:attr="data-bs-target=|#editChapter${chapterStat.index}|" aria-label="Sửa chương"
-                                title="Sửa chương">
-                                <i class="bi bi-pencil-fill"></i>
-                            </button>
-                            <form method="post" th:action="@{/manager/lessons/sections/delete}"
-                                onsubmit="return confirm('Xóa chương này? Các bài học sẽ được giữ lại nhưng không còn thuộc chương này.')">
-                                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                                <input type="hidden" name="sectionName" th:value="${chapter.name}">
-                                <button type="submit" class="manager-chapter-delete" aria-label="Xóa chương"
-                                    title="Xóa chương"><i class="bi bi-trash-fill"></i></button>
-                            </form>
-                        </div>
-                    </div>
-                </header>
-                <div class="modal fade" th:if="${chapter.name != 'Chưa phân chương' and examChapter == null}"
-                    th:id="|editChapter${chapterStat.index}|" tabindex="-1" aria-hidden="true">
-                    <div class="modal-dialog modal-dialog-centered">
-                        <div class="modal-content">
-                            <form method="post" th:action="@{/manager/lessons/sections/rename}">
-                                <div class="modal-header">
-                                    <h5 class="modal-title">Sửa chương</h5><button type="button" class="btn-close"
-                                        data-bs-dismiss="modal" aria-label="Đóng"></button>
-                                </div>
-                                <div class="modal-body d-grid gap-3">
-                                    <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                                    <input type="hidden" name="oldName" th:value="${chapter.name}">
-                                    <label class="form-label mb-0">Tên chương<input class="form-control mt-1"
-                                            name="newName" maxlength="150" required th:value="${chapter.name}"></label>
-                                </div>
-                                <div class="modal-footer"><button type="button" class="btn btn-light"
-                                        data-bs-dismiss="modal">Hủy</button><button type="submit"
-                                        class="btn btn-primary">Lưu thay đổi</button></div>
-                            </form>
-                        </div>
-                    </div>
-                </div>
+
+            <p class="cs-card cs-empty" th:if="${#lists.isEmpty(chapterGroups)}">Khóa học chưa có bài học. Hãy thêm chương, rồi thêm bài vào chương đó.</p>
+
+            <article class="manager-chapter cs-card" th:each="chapter, chapterStat : ${chapterGroups}"
+                th:with="examChapter=${examChapters.get(chapter.name)},
+                         canMoveUp=${(examChapter == null or !examChapter.finalExam()) and !chapterStat.first and chapter.lessonCount > 0 and chapter.name != firstMovableChapter},
+                         canMoveDown=${(examChapter == null or !examChapter.finalExam()) and !chapterStat.last and chapter.lessonCount > 0 and chapter.name != lastMovableChapter}"
+                th:classappend="${examChapter != null} ? ' is-exam'">
+
                 <!-- Chương bài thi: chỉ có một bài thi gắn đề thi của khóa học, không thêm bài học thường vào đây. -->
-                <div class="kotoba-card p-3 d-flex flex-wrap justify-content-between align-items-center gap-3"
-                    th:if="${examChapter != null}">
-                    <div>
-                        <strong
-                            th:text="${examChapter.examTitle() != null ? examChapter.examTitle() : examChapter.label()}">Bài
-                            thi giữa kỳ</strong>
-                        <div class="small text-muted mt-1">
-                            <span th:if="${examChapter.examId() == null}" class="text-danger">Chưa gắn đề thi.</span>
+                <div class="cs-exam" th:if="${examChapter != null}">
+                    <span class="cs-tile is-EXAM" aria-hidden="true">試</span>
+                    <div class="cs-row-text">
+                        <strong th:text="${examChapter.label()}">Bài thi giữa kỳ</strong>
+                        <span>
+                            <span class="text-danger" th:if="${examChapter.examId() == null}">Chưa gắn đề thi.</span>
                             <th:block th:if="${examChapter.examId() != null}">
-                                <span th:text="|${examChapter.questionCount()} câu hỏi|">0 câu hỏi</span> ·
-                                <span th:classappend="${examChapter.published()} ? 'text-success' : 'text-danger'"
-                                    th:text="${examChapter.statusLabel()}">DRAFT</span>
+                                <th:block th:text="|${examChapter.examTitle() != null ? examChapter.examTitle() + ' · ' : ''}${examChapter.questionCount()} câu hỏi · |">Đề N4 · 40 câu hỏi · </th:block><span
+                                    th:classappend="${examChapter.published()} ? '' : 'text-danger'" th:text="${examStatuses.get(examChapter.statusLabel()) ?: examChapter.statusLabel()}">Bản nháp</span>
                             </th:block>
-                        </div>
-                        <div class="small text-muted"
-                            th:text="${examChapter.finalExam()} ? 'Kiểm tra kiến thức toàn khóa học.' : 'Kiểm tra kiến thức các chương phía trên; học viên phải đậu mới mở được các chương phía dưới.'">
-                            Phạm vi</div>
+                        </span>
                     </div>
-                    <div class="manager-exam-actions">
-                        <form th:if="${examChapter.examId() != null}" method="post"
-                              th:action="@{/manager/lessons/remove-exam}"
-                              data-exam-change="remove" th:data-course-title="${maintenanceTitle}">
+                    <div class="cs-row-actions flex-wrap">
+                        <th:block th:replace="~{fragments/components/lesson-workspace :: moveButtons}"></th:block>
+                        <button th:if="${examChapter.examId() != null}" type="button" class="cs-btn cs-btn-quiet js-exam-preview"
+                            th:attr="data-preview-url=@{/manager/exams/{id}/preview(id=${examChapter.examId()})},
+                                     data-exam-title=${examChapter.examTitle() != null ? examChapter.examTitle() : examChapter.label()}">Xem đề</button>
+                        <a th:if="${examChapter.examId() != null and !(contentLocked and examChapter.published())}" class="cs-icon"
+                            th:href="@{/manager/exams/{id}/questions(id=${examChapter.examId()})}"
+                            aria-label="Soạn câu hỏi" title="Soạn câu hỏi"><i class="bi bi-list-check" aria-hidden="true"></i></a>
+                        <a th:if="${examChapter.examId() != null and !(contentLocked and examChapter.published())}" class="cs-icon"
+                            th:href="@{/manager/exams/{id}/edit(id=${examChapter.examId()})}" aria-label="Sửa đề" title="Sửa đề"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                        <form th:if="${!contentLocked and examChapter.examId() != null}" method="post" th:action="@{/manager/lessons/remove-exam}"
+                              data-confirm="Lịch sử thi của học viên vẫn được giữ nguyên." data-confirm-title="Gỡ đề khỏi khóa học?"
+                              data-confirm-ok="Gỡ đề" data-confirm-tone="danger">
                             <input type="hidden" name="courseId" th:value="${selectedCourseId}">
                             <input type="hidden" name="examType" th:value="${examChapter.finalExam() ? 'FINAL' : 'MIDTERM'}">
-                            <button type="submit" class="btn btn-outline-danger btn-sm">
-                                <i class="bi bi-x-circle me-1" aria-hidden="true"></i>Gỡ đề
-                            </button>
-                        </form>
-                        <button th:if="${examChapter.examId() != null}" type="button"
-                            class="manager-exam-icon-btn js-exam-preview"
-                            th:attr="data-preview-url=@{/manager/exams/{id}/preview(id=${examChapter.examId()})},
-                                         data-exam-title=${examChapter.examTitle() != null ? examChapter.examTitle() : examChapter.label()}"
-                            aria-label="Xem chi tiết đề" title="Xem chi tiết đề"><i class="bi bi-eye-fill"
-                                aria-hidden="true"></i></button>
-                        <a th:if="${examChapter.examId() != null}" class="manager-exam-icon-btn"
-                            th:href="@{/manager/exams/{id}/questions(id=${examChapter.examId()})}"
-                            aria-label="Soạn câu hỏi" title="Soạn câu hỏi"><i class="bi bi-list-check"
-                                aria-hidden="true"></i></a>
-                        <a th:if="${examChapter.examId() != null}" class="manager-exam-icon-btn"
-                            th:href="@{/manager/exams/{id}/edit(id=${examChapter.examId()})}" aria-label="Sửa đề"
-                            title="Sửa đề"><i class="bi bi-pencil-fill" aria-hidden="true"></i></a>
-                        <form method="post" th:with="visible=${visibleLessonIds.contains(examChapter.lessonId())}"
-                              th:action="@{/manager/lessons/{id}/status(id=${examChapter.lessonId()})}"
-                              data-exam-change="visibility" th:data-course-title="${visible ? maintenanceTitle : null}">
-                            <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                            <input type="hidden" name="status" th:value="${visible ? 'INACTIVE' : 'ACTIVE'}">
-                            <button class="btn btn-sm btn-outline-secondary" type="submit"
-                                    th:text="${visible ? 'Ẩn bài thi' : 'Hiện bài thi'}"></button>
+                            <button type="submit" class="cs-icon is-danger" aria-label="Gỡ đề khỏi khóa học" title="Gỡ đề"><i class="bi bi-trash" aria-hidden="true"></i></button>
                         </form>
                     </div>
                 </div>
-                <div class="manager-skill-columns" th:if="${examChapter == null}">
-                    <section class="manager-skill-card" th:each="column : ${chapter.columns}">
-                        <header><span class="manager-skill-icon" th:text="${column.glyph}">語</span>
-                            <div><strong th:text="${column.label}">Từ vựng</strong></div><b
-                                th:text="${#lists.size(column.lessons)}">0</b>
-                        </header>
-                        <div class="manager-skill-lessons"
-                            th:attr="data-chapter=${chapter.name}, data-column=${column.value}, data-course-id=${selectedCourseId}">
-                            <article class="manager-skill-lesson" th:each="item, itemStat : ${column.lessons}"
-                                th:classappend="${!item.visible} ? ' is-hidden'"
-                                th:attr="data-lesson-id=${item.id},
-                                          data-chapter=${chapter.name},
-                                          data-column=${column.value},
-                                          data-order=${itemStat.index + 1},
-                                          data-title=${item.title != null ? item.title : ''},
-                                          data-description=${item.description != null ? item.description : ''},
-                                          data-skill=${item.skillValue != null ? item.skillValue : 'OTHER'},
-                                          data-status=${item.visible ? 'ACTIVE' : 'INACTIVE'},
-                                          data-free=${item.freePreview ? 'true' : 'false'},
-                                          data-is-flashcard=${#lists.contains(lessonTags[item.id], 'FLASHCARD') or (item.title != null and #strings.startsWith(#strings.toLowerCase(item.title), 'flashcard'))},
-                                          data-is-practice=${#lists.contains(lessonTags[item.id], 'PRACTICE') or (item.title != null and (#strings.startsWith(#strings.toLowerCase(item.title), 'luyện tập') or #strings.startsWith(#strings.toLowerCase(item.title), 'quiz')))}"
-                                draggable="true">
-                                <span class="manager-lesson-drag-handle" title="Kéo thả sắp xếp thứ tự bài học"
-                                    aria-label="Kéo thả sắp xếp">
-                                    <i class="bi bi-grip-vertical"></i>
-                                </span>
-                                <div class="manager-skill-lesson-content">
-                                    <div class="manager-skill-lesson-title">
-                                        <span class="manager-lesson-order-badge"
-                                            th:text="${itemStat.index + 1}">1</span>
-                                        <strong th:text="${item.title}">Tên bài học</strong>
-                                    </div>
-                                    <div class="manager-skill-lesson-meta">
-                                        <div class="manager-skill-tags"
-                                            th:if="${lessonTags[item.id] != null and !#lists.isEmpty(lessonTags[item.id])}">
-                                            <th:block
-                                                th:if="${#lists.contains(lessonTags[item.id], 'FLASHCARD') or (item.title != null and #strings.startsWith(#strings.toLowerCase(item.title), 'flashcard'))}">
-                                                <span class="lesson-type-tag tag-flashcard">FLASHCARD</span>
-                                            </th:block>
-                                            <th:block
-                                                th:if="${#lists.contains(lessonTags[item.id], 'PRACTICE') or (item.title != null and (#strings.startsWith(#strings.toLowerCase(item.title), 'luyện tập') or #strings.startsWith(#strings.toLowerCase(item.title), 'quiz')))}">
-                                                <span class="lesson-type-tag tag-practice">PRACTICE</span>
-                                            </th:block>
-                                            <th:block
-                                                th:if="${!#lists.contains(lessonTags[item.id], 'FLASHCARD') and !#lists.contains(lessonTags[item.id], 'PRACTICE') and (item.title == null or (!#strings.startsWith(#strings.toLowerCase(item.title), 'flashcard') and !#strings.startsWith(#strings.toLowerCase(item.title), 'luyện tập') and !#strings.startsWith(#strings.toLowerCase(item.title), 'quiz')))}">
-                                                <span class="lesson-type-tag" th:each="tag : ${lessonTags[item.id]}"
-                                                    th:classappend="${' tag-' + #strings.toLowerCase(tag)}"
-                                                    th:text="${tag}">VOCABULARY</span>
-                                            </th:block>
-                                        </div>
-                                        <small class="manager-free-preview" th:if="${item.freePreview}">Miễn phí</small>
-                                        <div class="manager-skill-lesson-actions">
-                                            <a class="manager-lesson-icon-btn js-lesson-detail-btn"
-                                                th:href="@{/manager/lessons(courseId=${selectedCourseId}, detailId=${item.id})}"
-                                                th:attr="data-lesson-id=${item.id}, data-course-id=${selectedCourseId}, aria-label=|Xem chi tiết ${item.title}|"
-                                                title="Xem chi tiết"><i class="bi bi-eye-fill"></i></a>
-                                            <a th:if="${#lists.contains(lessonTags[item.id], 'FLASHCARD') or (item.title != null and #strings.startsWith(#strings.toLowerCase(item.title), 'flashcard'))}"
-                                                class="manager-lesson-icon-btn"
-                                                th:href="@{/manager/lessons/{id}/flashcard/edit(id=${item.id})}"
-                                                th:attr="aria-label=|Sửa bài Flashcard ${item.title}|"
-                                                title="Sửa bài Flashcard"><i class="bi bi-pencil-fill"></i></a>
-                                            <a th:if="${#lists.contains(lessonTags[item.id], 'PRACTICE') or (item.title != null and (#strings.startsWith(#strings.toLowerCase(item.title), 'luyện tập') or #strings.startsWith(#strings.toLowerCase(item.title), 'quiz')))}"
-                                                class="manager-lesson-icon-btn"
-                                                th:href="@{/manager/lessons/{id}/quiz/edit(id=${item.id})}"
-                                                th:attr="aria-label=|Sửa bài Luyện tập (Quiz) ${item.title}|"
-                                                title="Sửa bài Luyện tập (Quiz)"><i class="bi bi-pencil-fill"></i></a>
-                                            <a th:if="${!#lists.contains(lessonTags[item.id], 'FLASHCARD') and !#lists.contains(lessonTags[item.id], 'PRACTICE') and (item.title == null or (!#strings.startsWith(#strings.toLowerCase(item.title), 'flashcard') and !#strings.startsWith(#strings.toLowerCase(item.title), 'luyện tập') and !#strings.startsWith(#strings.toLowerCase(item.title), 'quiz')))}"
-                                                class="manager-lesson-icon-btn"
-                                                th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${item.skillValue}, edit=${item.id})}"
-                                                th:attr="aria-label=|Sửa bài học ${item.title}|" title="Sửa bài học"><i
-                                                    class="bi bi-pencil-fill"></i></a>
-                                            <th:block
-                                                th:with="isStudied=${studiedLessonIds != null and (studiedLessonIds.contains(item.id) or studiedLessonIds.contains(T(java.lang.Long).valueOf(item.id)))}">
-                                                <form th:if="${!isStudied}" method="post"
-                                                    th:action="@{/manager/lessons/{id}/delete(id=${item.id})}"
-                                                    onsubmit="return confirm('Bạn có chắc chắn muốn xóa bài học này?')">
-                                                    <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                                                    <input type="hidden" name="skill" th:value="${item.skillValue}">
-                                                    <button type="submit" class="manager-lesson-icon-btn is-danger"
-                                                        th:attr="aria-label=|Xóa bài học ${item.title}|" title="Xóa bài học"><i
-                                                            class="bi bi-trash-fill"></i></button>
-                                                </form>
-                                                <button th:if="${isStudied}" type="button"
-                                                    class="manager-lesson-icon-btn is-danger"
-                                                    onclick="alert('Bài học này đã có học viên học, không thể xóa!');"
-                                                    th:attr="aria-label=|Xóa bài học ${item.title}|" title="Xóa bài học"><i
-                                                        class="bi bi-trash-fill"></i></button>
-                                            </th:block>
-                                        </div>
-                                    </div>
-                                    <small class="manager-skill-lesson-desc"
-                                        th:if="${item.description != null and !item.description.isBlank()}"
-                                        th:text="${item.description}">Mô tả bài học</small>
-                                </div>
-                            </article>
-                            <p class="manager-no-lessons"
-                                th:style="${#lists.isEmpty(column.lessons)} ? '' : 'display: none;'"
-                                th:text="${#lists.isEmpty(column.lessons) ? 'Chưa có bài học' : 'Không có bài học phù hợp'}">
-                                Chưa có bài học</p>
-                        </div>
-                        <footer class="manager-skill-actions">
-                            <div class="manager-skill-primary-actions"
-                                th:classappend="${column.value == 'GRAMMAR' or column.value == 'OTHER'} ? ' is-single'">
-                                <a th:if="${column.value == 'VOCABULARY,KANJI'}"
-                                    th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill='VOCABULARY', modal='new', sectionName=${chapter.name})}">＋
-                                    Từ vựng</a>
-                                <a th:if="${column.value == 'VOCABULARY,KANJI'}"
-                                    th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill='KANJI', modal='new', sectionName=${chapter.name})}">＋
-                                    Hán tự</a>
-                                <a th:if="${column.value == 'GRAMMAR'}"
-                                    th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${column.value}, modal='new', sectionName=${chapter.name})}">＋
-                                    Ngữ pháp</a>
-                                <a th:if="${column.value == 'READING,LISTENING'}"
-                                    th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill='READING', modal='new', sectionName=${chapter.name})}">＋
-                                    Đọc hiểu</a>
-                                <a th:if="${column.value == 'READING,LISTENING'}"
-                                    th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill='LISTENING', modal='new', sectionName=${chapter.name})}">＋
-                                    Nghe hiểu</a>
-                                <a th:if="${column.value == 'OTHER'}"
-                                    th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill='OTHER', modal='new', sectionName=${chapter.name})}">＋
-                                    Bài học khác</a>
+
+                <header class="cs-chapter-head" th:if="${examChapter == null}">
+                    <div class="cs-chapter-title">
+                        <h2 th:text="${chapter.name}">Chương 1</h2>
+                        <span class="manager-chapter-count" th:text="|${chapter.lessonCount} bài học|">0 bài học</span>
+                    </div>
+                    <div class="cs-chapter-tools" th:unless="${contentLocked}">
+                        <a class="cs-btn cs-btn-quiet" th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill='VOCABULARY', modal='new', sectionName=${chapter.name})}"><i
+                                class="bi bi-plus-lg" aria-hidden="true"></i>Thêm bài</a>
+                        <th:block th:replace="~{fragments/components/lesson-workspace :: moveButtons}"></th:block>
+                        <th:block th:if="${chapter.name != 'Chưa phân chương'}">
+                            <button type="button" class="cs-icon" data-bs-toggle="modal" th:attr="data-bs-target=|#editChapter${chapterStat.index}|, aria-label=|Sửa ${chapter.name}|"
+                                title="Sửa chương"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                            <form method="post" th:action="@{/manager/lessons/sections/delete}"
+                                data-confirm="Các bài học được giữ lại và chuyển sang “Chưa phân chương”." data-confirm-title="Xóa chương này?"
+                                data-confirm-ok="Xóa chương" data-confirm-tone="danger">
+                                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                                <input type="hidden" name="sectionName" th:value="${chapter.name}">
+                                <button type="submit" class="cs-icon is-danger" th:attr="aria-label=|Xóa ${chapter.name}|" title="Xóa chương"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                            </form>
+                        </th:block>
+                    </div>
+                </header>
+                <div th:if="${!contentLocked and chapter.name != 'Chưa phân chương' and examChapter == null}"
+                     th:insert="~{fragments/components/lesson-workspace :: chapterModal(|editChapter${chapterStat.index}|, ${chapter.name})}"></div>
+
+                <p class="cs-chapter-empty" th:if="${examChapter == null and chapter.lessonCount == 0}">Chương chưa có bài học.</p>
+                <!-- Bài học xếp liền nhau theo nhóm kỹ năng; kéo thả đổi thứ tự trong cùng nhóm.
+                     separate: bài chỉ gồm flashcard hoặc quiz (nhận theo tên), nút sửa mở thẳng flashcard/quiz đó. -->
+                <th:block th:if="${examChapter == null}" th:each="column : ${chapter.columns}">
+                    <div class="manager-skill-card manager-skill-lessons" th:unless="${#lists.isEmpty(column.lessons)}"
+                        th:attr="data-chapter=${chapter.name}, data-column=${column.value}, data-course-id=${selectedCourseId}">
+                        <article class="manager-skill-lesson" th:each="item, itemStat : ${column.lessons}"
+                            th:with="kind=${column.value == 'OTHER' ? 'OTHER' : item.skillValue},
+                                     hasFlashcard=${#lists.contains(lessonTags[item.id], 'FLASHCARD')},
+                                     hasQuiz=${#lists.contains(lessonTags[item.id], 'PRACTICE')},
+                                     lowerTitle=${item.title == null ? '' : #strings.toLowerCase(item.title)},
+                                     separate=${#strings.startsWith(lowerTitle, 'flashcard') or #strings.startsWith(lowerTitle, 'luyện tập') or #strings.startsWith(lowerTitle, 'quiz')},
+                                     canAttach=${!separate and (column.value == 'VOCABULARY,KANJI' or column.value == 'GRAMMAR')}"
+                            th:attr="data-lesson-id=${item.id},
+                                      data-chapter=${chapter.name},
+                                      data-column=${column.value},
+                                      data-order=${itemStat.index + 1},
+                                      data-title=${item.title != null ? item.title : ''},
+                                      data-description=${item.description != null ? item.description : ''},
+                                      data-skill=${kind},
+                                      data-free=${item.freePreview ? 'true' : 'false'},
+                                      data-is-flashcard=${hasFlashcard},
+                                      data-is-practice=${hasQuiz}"
+                            th:draggable="${contentLocked ? 'false' : 'true'}" th:data-locked="${contentLocked}">
+                            <span class="manager-lesson-drag-handle" th:unless="${contentLocked}" title="Kéo để đổi thứ tự trong nhóm cùng kỹ năng"><i
+                                    class="bi bi-grip-vertical" aria-hidden="true"></i></span>
+                            <span class="cs-tile" th:classappend="|is-${kind}|" th:text="${glyphs.get(kind)}" aria-hidden="true">語</span>
+                            <div class="cs-row-text">
+                                <strong th:text="${item.title}">Tên bài học</strong>
+                                <span th:text="|${kinds.get(kind)}${item.durationMinutes != null ? ' · ' + item.durationMinutes + ' phút' : ''}${#strings.isEmpty(item.description) ? '' : ' · ' + item.description}|">Từ vựng · 20 phút</span>
                             </div>
-                            <div class="manager-skill-extra-actions"
-                                th:if="${column.value == 'VOCABULARY,KANJI' or column.value == 'GRAMMAR'}">
-                                <div class="dropdown" th:if="${!#lists.isEmpty(column.lessons)}">
-                                    <button type="button" class="manager-skill-extra-btn is-flashcard"
-                                        data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-copy"></i>＋
-                                        Flashcard</button>
-                                    <ul class="dropdown-menu shadow-sm border-0 rounded-3">
-                                        <li><span class="dropdown-header">Chọn bài học</span></li>
-                                        <li th:each="targetLesson : ${column.lessons}">
-                                            <a class="dropdown-item text-truncate"
-                                                th:href="@{/manager/lessons/flashcard/new(lessonId=${targetLesson.id})}"
-                                                th:text="${targetLesson.title}">Tên bài học</a>
-                                        </li>
-                                    </ul>
-                                </div>
-                                <button th:if="${#lists.isEmpty(column.lessons)}" type="button"
-                                    class="manager-skill-extra-btn is-flashcard" disabled title="Tạo bài học trước"><i
-                                        class="bi bi-copy"></i>＋ Flashcard</button>
-                                <div class="dropdown" th:if="${!#lists.isEmpty(column.lessons)}">
-                                    <button type="button" class="manager-skill-extra-btn is-practice"
-                                        data-bs-toggle="dropdown" aria-expanded="false"><i
-                                            class="bi bi-list-check"></i>＋ Luyện tập</button>
-                                    <ul class="dropdown-menu shadow-sm border-0 rounded-3">
-                                        <li><span class="dropdown-header">Chọn bài học</span></li>
-                                        <li th:each="targetLesson : ${column.lessons}">
-                                            <a class="dropdown-item text-truncate"
-                                                th:href="@{/manager/lessons/quiz/new(lessonId=${targetLesson.id})}"
-                                                th:text="${targetLesson.title}">Tên bài học</a>
-                                        </li>
-                                    </ul>
-                                </div>
-                                <button th:if="${#lists.isEmpty(column.lessons)}" type="button"
-                                    class="manager-skill-extra-btn is-practice" disabled title="Tạo bài học trước"><i
-                                        class="bi bi-list-check"></i>＋ Luyện tập</button>
+                            <div class="cs-row-side">
+                                <span class="cs-badge is-free" th:if="${item.freePreview}">Học thử</span>
+                                <th:block th:with="cards=${flashcardCounts[item.id]}, questions=${quizQuestionCounts[item.id]}">
+                                    <span class="cs-mini" th:if="${hasFlashcard and contentLocked}" th:text="${cards != null ? cards + ' thẻ' : 'Flashcard'}">24 thẻ</span>
+                                    <a class="cs-mini" th:if="${hasFlashcard and !contentLocked}"
+                                        th:href="${flashcardSetIds[item.id] != null} ? @{/manager/flashcards/sets/{id}/edit(id=${flashcardSetIds[item.id]})} : @{/manager/lessons/{id}/flashcard/edit(id=${item.id})}"
+                                        th:attr="aria-label=|Sửa flashcard của ${item.title}|" title="Sửa flashcard" th:text="${cards != null ? cards + ' thẻ' : 'Flashcard'}">24 thẻ</a>
+                                    <a class="cs-mini is-add" th:if="${!hasFlashcard and canAttach and !contentLocked}" th:href="@{/manager/lessons/flashcard/new(lessonId=${item.id})}"
+                                        th:attr="aria-label=|Thêm flashcard cho ${item.title}|">+ Flashcard</a>
+                                    <span class="cs-mini" th:if="${hasQuiz and contentLocked}" th:text="${questions != null ? questions + ' câu quiz' : 'Quiz'}">10 câu quiz</span>
+                                    <a class="cs-mini" th:if="${hasQuiz and !contentLocked}" th:href="@{/manager/lessons/{id}/quiz/edit(id=${item.id})}"
+                                        th:attr="aria-label=|Sửa quiz của ${item.title}|" title="Sửa quiz" th:text="${questions != null ? questions + ' câu quiz' : 'Quiz'}">10 câu quiz</a>
+                                    <a class="cs-mini is-add" th:if="${!hasQuiz and canAttach and !contentLocked}" th:href="@{/manager/lessons/quiz/new(lessonId=${item.id})}"
+                                        th:attr="aria-label=|Thêm quiz cho ${item.title}|">+ Quiz</a>
+                                </th:block>
                             </div>
-                        </footer>
-                    </section>
-                </div>
+                            <div class="cs-row-actions">
+                                <a class="cs-icon js-lesson-detail-btn" th:href="@{/manager/lessons(courseId=${selectedCourseId}, detailId=${item.id})}"
+                                    th:attr="data-lesson-id=${item.id}, data-course-id=${selectedCourseId}, aria-label=|Xem ${item.title}|" title="Xem chi tiết"><i class="bi bi-eye"></i></a>
+                                <th:block th:unless="${contentLocked}">
+                                    <a class="cs-icon" th:with="cardLesson=${#strings.startsWith(lowerTitle, 'flashcard')}"
+                                        th:href="${cardLesson and flashcardSetIds[item.id] != null} ? @{/manager/flashcards/sets/{id}/edit(id=${flashcardSetIds[item.id]})} : (${cardLesson} ? @{/manager/lessons/flashcard/new(lessonId=${item.id})} : (${separate and hasQuiz} ? @{/manager/lessons/{id}/quiz/edit(id=${item.id})} : @{/manager/lessons(courseId=${selectedCourseId}, skill=${item.skillValue}, edit=${item.id}, lessonForm=true)}))"
+                                        th:attr="aria-label=|Sửa ${item.title}|" title="Sửa bài học"><i class="bi bi-pencil"></i></a>
+                                    <form th:if="${!studiedLessonIds.contains(item.id)}" method="post" th:action="@{/manager/lessons/{id}/delete(id=${item.id})}"
+                                        th:attr="data-confirm=|“${item.title}” sẽ bị xóa khỏi khóa học.|" data-confirm-title="Xóa bài học?" data-confirm-ok="Xóa bài" data-confirm-tone="danger">
+                                        <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                                        <input type="hidden" name="skill" th:value="${item.skillValue}">
+                                        <button type="submit" class="cs-icon is-danger" th:attr="aria-label=|Xóa ${item.title}|" title="Xóa bài học"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                    <button th:if="${studiedLessonIds.contains(item.id)}" type="button" class="cs-icon is-danger"
+                                        data-notice="Bài học này đã có học viên học nên không thể xóa." data-confirm-title="Không thể xóa"
+                                        th:attr="aria-label=|Xóa ${item.title}|" title="Xóa bài học"><i class="bi bi-trash"></i></button>
+                                </th:block>
+                            </div>
+                        </article>
+                    </div>
+                </th:block>
             </article>
+
+            <th:block th:unless="${contentLocked}">
+                <div class="cs-dashed" th:unless="${hasMidterm}">
+                    <div><strong>Bài thi giữa kỳ</strong><p class="cs-sub mt-0">Chưa có đề thi. Học viên phải đạt mới mở được các chương phía sau.</p></div>
+                    <button type="button" class="cs-btn" data-bs-toggle="modal" data-bs-target="#addMidtermModal"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm bài giữa kỳ</button>
+                </div>
+                <div class="cs-dashed" th:unless="${hasFinal}">
+                    <div><strong>Bài thi cuối kỳ</strong><p class="cs-sub mt-0">Chưa có đề thi. Bài cuối kỳ luôn nằm ở cuối khóa học.</p></div>
+                    <button type="button" class="cs-btn" data-bs-toggle="modal" data-bs-target="#addFinalModal"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm bài cuối kỳ</button>
+                </div>
+                <button type="button" class="cs-dashed cs-add-chapter" data-bs-toggle="modal" data-bs-target="#createChapterModal"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm chương</button>
+
+                <th:block th:insert="~{fragments/components/lesson-workspace :: chapterModal('createChapterModal', null)}"></th:block>
+                <th:block th:insert="~{fragments/components/lesson-workspace :: examModal('addMidtermModal', 'MIDTERM', 'giữa kỳ', ${availableMidtermExams})}"></th:block>
+                <th:block th:insert="~{fragments/components/lesson-workspace :: examModal('addFinalModal', 'FINAL', 'cuối kỳ', ${availableFinalExams})}"></th:block>
+            </th:block>
         </section>
 
         <div id="lessonDetailModalContainer" th:fragment="lessonDetailContainer">
             <th:block th:each="studyView : ${lessonStudyViews}" th:with="detailLesson=${studyView.lesson}">
-                <div class="modal fade manager-lesson-detail-modal" th:id="|lessonDetail${detailLesson.id}|"
+                <div class="modal fade cs-modal manager-lesson-detail-modal" th:id="|lessonDetail${detailLesson.id}|"
                     tabindex="-1" aria-hidden="true">
                     <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
                         <div class="modal-content manager-lesson-detail-shell">
@@ -947,23 +296,8 @@
                                     aria-label="Đóng"></button>
                             </div>
 
-                            <div class="manager-lesson-detail-status">
-                                <form method="post" th:action="@{/manager/lessons/{id}/status(id=${detailLesson.id})}"
-                                      data-exam-change="visibility" th:data-course-title="${detailLesson.visible and examLessonIds.contains(detailLesson.id) ? maintenanceTitle : null}">
-                                    <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                                    <input type="hidden" name="skill" th:value="${detailLesson.skillValue}">
-                                    <input type="hidden" name="detailId" th:value="${detailLesson.id}">
-                                    <input type="hidden" name="status"
-                                        th:value="${detailLesson.visible ? 'INACTIVE' : 'ACTIVE'}">
-                                    <span th:text="${detailLesson.visible ? 'Đang hiển thị' : 'Đang ẩn'}">Đang hiển
-                                        thị</span>
-                                    <div class="form-check form-switch mb-0">
-                                        <input class="form-check-input" type="checkbox" role="switch"
-                                            th:checked="${detailLesson.visible}"
-                                            th:attr="aria-label=${detailLesson.visible ? 'Ẩn bài học' : 'Hiện bài học'}"
-                                            onchange="this.form.requestSubmit()">
-                                    </div>
-                                </form>
+                            <div class="manager-lesson-detail-status" th:if="${contentLocked}">
+                                <span class="text-muted">Đã khóa nội dung</span>
                             </div>
 
                             <div class="modal-body manager-lesson-detail-body">
@@ -1439,191 +773,6 @@
         <span id="managerOpenLessonDetail" th:if="${openDetailId != null}" th:attr="data-detail-id=${openDetailId}"
             hidden></span>
 
-        <!--/* Legacy skill strip & lesson pane (disabled to save server rendering CPU)
-    <nav class="lesson-skill-strip" aria-label="Kỹ năng của khóa học" style="display:none">
-    <a th:each="tab : ${skillTabs}"
-       class="lesson-skill"
-       th:classappend="${tab.selected} ? ' is-active' : (${tab.isEmpty()} ? ' is-empty' : '')"
-       th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${tab.value})}"
-       th:attr="aria-current=${tab.selected} ? 'page' : null">
-        <span class="lesson-skill-glyph" th:text="${tab.glyph}" aria-hidden="true">文</span>
-        <span class="min-w-0">
-            <span class="lesson-skill-name" th:text="${tab.label}">Ngữ pháp</span>
-            <span class="lesson-skill-count" th:text="|${tab.lessonCount} bài|">5 bài</span>
-        </span>
-    </a>
-</nav>
-
-    <section class="lesson-pane" aria-labelledby="lessonListTitle" style="display:none">
-        <div class="lesson-pane-header">
-            <div>
-                <h2 class="lesson-pane-title" id="lessonListTitle" th:text="${selectedSkillLabel}">Ngữ pháp</h2>
-                <p class="lesson-pane-sub">
-                    <span th:text="|${visibleCount} bài|">5 bài</span>
-                    <span th:if="${totalMinutes > 0}" th:text="| · tổng ${totalMinutes} phút|"></span>
-                </p>
-            </div>
-            <div class="lesson-actions">
-                <a class="lesson-btn lesson-btn-ghost" th:if="${!sortMode and visibleCount > 1}"
-                   th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${selectedSkill.value}, sort=true)}">
-                    <i class="bi bi-arrow-down-up"></i>Sắp xếp
-                </a>
-                <a class="lesson-btn lesson-btn-ghost" th:if="${sortMode}"
-                   th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${selectedSkill.value})}">
-                    <i class="bi bi-check2"></i>Xong
-                </a>
-                <a class="lesson-btn lesson-btn-primary" th:if="${selectedCourseId != null and !sortMode}"
-                   th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${selectedSkill.value}, modal='new')}">
-                    <i class="bi bi-plus-lg"></i>Thêm bài học
-                </a>
-            </div>
-        </div>
-
-        <div class="lesson-sort-bar" th:if="${sortMode and visibleCount > 1}">
-            <span>
-                Dùng nút mũi tên để đổi từng bậc (lưu ngay), hoặc kéo thả rồi bấm
-                <strong>Lưu thứ tự</strong>.
-            </span>
-            <div class="lesson-sort-actions">
-                <form th:action="@{/manager/lessons/reorder}" method="post" id="lessonReorderForm">
-                    <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                    <input type="hidden" name="skill" th:value="${selectedSkill.value}">
-                    <input type="hidden" name="ids" id="lessonReorderIds" th:value="${skillOrderCsv}">
-                    <button type="submit" class="lesson-btn lesson-btn-primary" id="lessonReorderSave" hidden>
-                        <i class="bi bi-check-lg"></i>Lưu thứ tự
-                    </button>
-                </form>
-                <a class="lesson-btn lesson-btn-quiet"
-                   th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${selectedSkill.value})}">Huỷ sắp xếp</a>
-            </div>
-        </div>
-
-        <ul class="lesson-list" th:if="${visibleCount > 0}"
-            th:classappend="${sortMode} ? ' is-sorting' : ''" data-lesson-sort-list>
-            <th:block th:each="lesson, stat : ${lessons}" th:with="editingLessonId=${editingLesson != null ? editingLesson.id : null}, isFirst=${stat.first}, isLast=${stat.last}">
-<li class="lesson-row"
-    th:classappend="${(!lesson.visible ? ' is-hidden' : '') + (editingLessonId != null and editingLessonId == lesson.id ? ' is-selected' : '')}"
-    th:attr="data-lesson-id=${lesson.id}">
-
-    <span class="lesson-drag-handle" aria-hidden="true"><i class="bi bi-grip-vertical"></i></span>
-    <span class="lesson-row-order" th:text="${lesson.order}">1</span>
-
-    <div class="lesson-row-body">
-        <div class="lesson-row-heading">
-            <span class="lesson-row-title" th:text="${lesson.title}">Bài 1: Trợ từ は và が</span>
-            <span class="lesson-free-tag" th:if="${lesson.freePreview}">Học thử</span>
-        </div>
-        <div class="lesson-row-tags" th:if="${lessonTags[lesson.id] != null and !#lists.isEmpty(lessonTags[lesson.id])}">
-            <th:block th:if="${#lists.contains(lessonTags[lesson.id], 'FLASHCARD') or (lesson.title != null and #strings.startsWith(#strings.toLowerCase(lesson.title), 'flashcard'))}">
-                <span class="lesson-type-tag tag-flashcard">FLASHCARD</span>
-            </th:block>
-            <th:block th:if="${#lists.contains(lessonTags[lesson.id], 'PRACTICE') or (lesson.title != null and (#strings.startsWith(#strings.toLowerCase(lesson.title), 'luyện tập') or #strings.startsWith(#strings.toLowerCase(lesson.title), 'quiz')))}">
-                <span class="lesson-type-tag tag-practice">PRACTICE</span>
-            </th:block>
-            <th:block th:if="${!#lists.contains(lessonTags[lesson.id], 'FLASHCARD') and !#lists.contains(lessonTags[lesson.id], 'PRACTICE') and (lesson.title == null or (!#strings.startsWith(#strings.toLowerCase(lesson.title), 'flashcard') and !#strings.startsWith(#strings.toLowerCase(lesson.title), 'luyện tập') and !#strings.startsWith(#strings.toLowerCase(lesson.title), 'quiz')))}">
-                <span class="lesson-type-tag" th:each="tag : ${lessonTags[lesson.id]}"
-                      th:classappend="${' tag-' + #strings.toLowerCase(tag)}" th:text="${tag}">VOCABULARY</span>
-            </th:block>
-        </div>
-        <div class="lesson-row-meta" th:if="${lesson.hasMeta()}" th:text="${lesson.meta()}">Chương 1 · 12 phút</div>
-    </div>
-
-    <div class="lesson-row-side">
-        <!-- Reordering controls are only rendered while the skill is in sort mode -->
-        <div class="lesson-move">
-            <form th:action="@{/manager/lessons/{id}/move(id=${lesson.id})}" method="post" class="lesson-move-group">
-                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                <input type="hidden" name="skill" th:value="${selectedSkill}">
-                <button type="submit" name="direction" value="up" class="lesson-move-btn" th:disabled="${isFirst}"
-                    th:aria-label="|Đưa ${lesson.title} lên một bậc|">
-                    <i class="bi bi-chevron-up"></i>
-                </button>
-                <button type="submit" name="direction" value="down" class="lesson-move-btn" th:disabled="${isLast}"
-                    th:aria-label="|Đưa ${lesson.title} xuống một bậc|">
-                    <i class="bi bi-chevron-down"></i>
-                </button>
-            </form>
-        </div>
-
-        <th:block th:unless="${sortMode}">
-            <span class="lesson-visibility" th:classappend="${!lesson.visible} ? ' is-hidden' : ''"
-                th:text="${lesson.status.label}">Hiển thị</span>
-
-            <a class="lesson-link-edit"
-                th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${selectedSkill}, edit=${lesson.id})}"
-                th:aria-label="|Sửa bài học ${lesson.title}|">Sửa</a>
-
-            <div class="dropdown">
-                <button class="lesson-menu-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false"
-                    th:aria-label="|Thao tác khác cho ${lesson.title}|">
-                    <i class="bi bi-three-dots"></i>
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 mt-2">
-                    <li>
-                        <form th:action="@{/manager/lessons/{id}/duplicate(id=${lesson.id})}" method="post">
-                            <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                            <input type="hidden" name="skill" th:value="${selectedSkill}">
-                            <button type="submit" class="dropdown-item py-2">
-                                <i class="bi bi-copy me-2"></i>Nhân bản bài học
-                            </button>
-                        </form>
-                    </li>
-                    <li>
-                        <form th:action="@{/manager/lessons/{id}/status(id=${lesson.id})}" data-exam-change="visibility"
-                              th:data-course-title="${lesson.visible and examLessonIds.contains(lesson.id) ? maintenanceTitle : null}" method="post">
-                            <input type="hidden" name="courseId" th:value="${selectedCourseId}">
-                            <input type="hidden" name="skill" th:value="${selectedSkill}">
-                            <input type="hidden" name="status" th:value="${lesson.visible ? 'INACTIVE' : 'ACTIVE'}">
-                            <button type="submit" class="dropdown-item py-2">
-                                <i class="bi me-2" th:classappend="${lesson.visible} ? 'bi-eye-slash' : 'bi-eye'"></i>
-                                <span th:text="${lesson.visible ? 'Ẩn bài học' : 'Hiển thị bài học'}">Ẩn bài học</span>
-                            </button>
-                        </form>
-                    </li>
-                    <li>
-                        <hr class="dropdown-divider">
-                    </li>
-                    <li>
-                        <button type="button" class="dropdown-item py-2 text-danger" data-bs-toggle="modal"
-                            th:attr="data-bs-target='#deleteLesson' + ${lesson.id}">
-                            <i class="bi bi-trash3 me-2"></i>Xoá bài học
-                        </button>
-                    </li>
-                </ul>
-            </div>
-        </th:block>
-    </div>
-    </li>
-    </th:block>
-    </ul>
-
-    <div class="lesson-empty" th:if="${visibleCount == 0}">
-        <p>
-            Chưa có bài học <strong th:text="${selectedSkillLabel}">Ngữ pháp</strong> nào trong khóa này.
-        </p>
-        <a class="lesson-btn lesson-btn-primary" th:if="${selectedCourseId != null}"
-            th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${selectedSkill.value}, modal='new')}">
-            <i class="bi bi-plus-lg"></i>Thêm bài học <span th:text="${selectedSkillLabel}"></span>
-        </a>
-    </div>
-
-    <div class="lesson-pane-footer">
-        <span th:text="|${visibleCount} bài trong kỹ năng này|">5 bài trong kỹ năng này</span>
-        <span th:if="${hiddenCount > 0}" th:text="|· ${hiddenCount} bài đang ẩn|">· 1 bài đang ẩn</span>
-    </div>
-    </section>
-
-    <th:block>
-        <th:block th:each="lesson : ${lessons}">
-            <div th:replace="~{fragments/components/modal-confirm :: confirmModal(
-                ${'deleteLesson' + lesson.id},
-                'Xoá bài học',
-                ${'Bài học “' + lesson.title + '” sẽ bị xoá khỏi kỹ năng này. Các bài còn lại được đánh số lại từ 1.'},
-                ${'/manager/lessons/' + lesson.id + '/delete?courseId=' + (selectedCourseId == null ? '' : selectedCourseId) + '&skill=' + (selectedSkill == null ? '' : selectedSkill)},
-                'Xoá bài học')}"></div>
-        </th:block>
-    </th:block>
-    */-->
 
     <th:block th:if="${modalOpen and !otherMode}">
         <div class="modal lesson-modal" id="lessonModal" tabindex="-1" role="dialog" aria-modal="true"
@@ -1635,26 +784,12 @@
                     <div class="lesson-modal-head">
                         <div class="lesson-editor-headrow">
                             <div>
-                                <h2 class="lesson-modal-title" id="lessonModalTitle" th:text="${modalTitle}">Thêm bài
-                                    học Ngữ pháp</h2>
-                                <p class="lesson-modal-sub">
-                                    <span th:text="${selectedCourse != null ? selectedCourse.title : 'Khóa học'}">JLPT
-                                        N5</span> ·
-                                    <span th:text="${selectedSkillLabel}">Ngữ pháp</span> ·
-                                    <span
-                                        th:if="${form['sectionName'] != null and !#strings.isEmpty(form['sectionName'])}"
-                                        th:text="${form['sectionName']}">Chương 1</span> ·
-                                    <span th:if="${!editMode}"
-                                        th:text="|tự động nối vào cuối kỹ năng, vị trí ${visibleCount + 1} (trạng thái: Đang ẩn)|"></span>
-                                    <span th:if="${editMode}"
-                                        th:text="|vị trí ${editingLesson.order} trong ${visibleCount}|"></span>
-                                </p>
+                                <h2 class="lesson-modal-title" id="lessonModalTitle" th:text="${editMode ? 'Sửa bài học' : 'Thêm bài học'}">Thêm bài học</h2>
+                                <p class="lesson-modal-sub" th:text="|${selectedCourse != null ? selectedCourse.title : 'Khóa học'}${courseVersionState != null ? ' · ' + courseVersionState.working().label() : ''}|">Khóa học · Phiên bản 2</p>
                             </div>
                             <a class="lesson-close"
                                 th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${selectedSkill.value})}"
-                                aria-label="Đóng hộp thoại" title="Đóng hộp thoại">
-                                <i class="bi bi-x-lg"></i>
-                            </a>
+                                aria-label="Đóng" title="Đóng"><i class="bi bi-x-lg" aria-hidden="true"></i></a>
                         </div>
                     </div>
 
@@ -1663,6 +798,8 @@
 
                         <div class="lesson-library"
                             th:if="${librarySupported and (selectedSkill.value == 'VOCABULARY' or (!editMode and libraryTab == 'library'))}">
+                            <h3 th:text="|Thư viện ${#strings.toLowerCase(selectedSkillLabel)}|">Thư viện từ vựng</h3>
+                            <p class="cs-sub mt-0" th:text="${selectedSkill.value == 'VOCABULARY' ? 'Bấm để thêm từ vào bài, bấm lại để bỏ.' : selectedSkill.value == 'KANJI' ? 'Bấm để thêm chữ vào bài, bấm lại để bỏ.' : selectedSkill.value == 'GRAMMAR' ? 'Bấm để thêm mẫu vào bài, bấm lại để bỏ.' : 'Bấm để điền nội dung có sẵn vào bài.'}">Bấm để thêm từ vào bài.</p>
                             <form class="lesson-library-search" method="get" th:action="@{/manager/lessons}">
                                 <input type="hidden" name="courseId" th:value="${selectedCourseId}">
                                 <input type="hidden" name="skill" th:value="${selectedSkill.value}">
@@ -1691,28 +828,37 @@
                                         aria-pressed="false">
                                         <span class="lesson-library-row">
                                             <span class="lesson-library-title" th:text="${item.title}">〜てもいいです</span>
-                                            <span class="lesson-library-selected" aria-label="Chọn từ này"
-                                                title="Chọn từ này"><i class="bi bi-check-lg"
-                                                    aria-hidden="true"></i></span>
-                                            <span class="lesson-level-chip" th:if="${item.level != null}"
-                                                th:text="${item.level}">N5</span>
+                                            <span class="lesson-library-state" aria-hidden="true"></span>
                                         </span>
                                         <span class="lesson-library-sub" th:text="${item.subtitle}">Được phép làm gì
                                             đó</span>
                                         <span class="lesson-library-meta" th:if="${item.meta != null}"
                                             th:text="${item.meta}">8 nét</span>
                                     </button>
-                                    <a th:unless="${selectedSkill.value == 'VOCABULARY'}" class="lesson-library-item"
+                                    <button th:if="${selectedSkill.value == 'KANJI'}" type="button" class="lesson-library-item lesson-library-pick-kanji"
+                                        th:attr="data-character=${item.title},data-entry-id=${item.id},data-url=@{/manager/lessons/library/kanji/{id}(id=${item.id})}" aria-pressed="false">
+                                        <span class="lesson-library-row">
+                                            <span class="lesson-library-title" th:text="${item.title}">回</span>
+                                            <span class="lesson-library-state" aria-hidden="true"></span>
+                                        </span>
+                                        <span class="lesson-library-sub" th:text="${item.subtitle}">Mô tả</span>
+                                        <span class="lesson-library-meta" th:if="${item.meta != null}" th:text="${item.meta}">Thông tin</span>
+                                    </button>
+                                    <button th:if="${selectedSkill.value == 'GRAMMAR'}" type="button" class="lesson-library-item lesson-library-pick-grammar"
+                                        th:attr="data-pattern=${item.title},data-entry-id=${item.id},data-url=@{/manager/lessons/library/grammar/{id}(id=${item.id})}" aria-pressed="false">
+                                        <span class="lesson-library-row">
+                                            <span class="lesson-library-title" th:text="${item.title}">〜てもいいです</span>
+                                            <span class="lesson-library-state" aria-hidden="true"></span>
+                                        </span>
+                                        <span class="lesson-library-sub" th:text="${item.subtitle}">Mô tả</span>
+                                        <span class="lesson-library-meta" th:if="${item.meta != null}" th:text="${item.meta}">Thông tin</span>
+                                    </button>
+                                    <a th:unless="${selectedSkill.value == 'VOCABULARY' or selectedSkill.value == 'KANJI' or selectedSkill.value == 'GRAMMAR'}" class="lesson-library-item"
                                         th:classappend="${selectedEntryId != null and selectedEntryId == item.id} ? ' is-selected' : ''"
                                         th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${selectedSkill.value}, modal='new', tab='library', level=${libraryLevel}, q=${libraryQuery}, entryId=${item.id}, sectionName=${form['sectionName']})}">
                                         <span class="lesson-library-row">
                                             <span class="lesson-library-title" th:text="${item.title}">項目</span>
-                                            <span class="lesson-library-selected"
-                                                th:if="${selectedEntryId != null and selectedEntryId == item.id}"
-                                                aria-label="Đã chọn" title="Đã chọn"><i class="bi bi-check-lg"
-                                                    aria-hidden="true"></i></span>
-                                            <span class="lesson-level-chip" th:if="${item.level != null}"
-                                                th:text="${item.level}">N5</span>
+                                            <span class="lesson-library-state" aria-hidden="true"></span>
                                         </span>
                                         <span class="lesson-library-sub" th:text="${item.subtitle}">Mô tả</span>
                                         <span class="lesson-library-meta" th:if="${item.meta != null}"
@@ -1743,248 +889,63 @@
                                     <div class="alert alert-danger py-2 mb-3 lesson-client-alert" role="alert"
                                         style="display:none;"></div>
 
-                                    <div class="lesson-field-row is-name mb-3"
-                                        th:if="${chapterNames != null and !#lists.isEmpty(chapterNames)}">
-                                        <div style="flex: 1 1 55%;">
-                                            <label class="lesson-field-label" for="lessonTitle">Tên bài học <span
-                                                    class="text-danger">*</span></label>
-                                            <input class="lesson-field" id="lessonTitle" name="title" type="text"
-                                                required maxlength="150" th:value="${form['title']}"
-                                                placeholder="Ví dụ: Bài 5: Đồ vật trong lớp học">
-                                        </div>
-                                        <div style="flex: 1 1 45%;">
-                                            <label class="lesson-field-label" for="lessonSectionName">Chương / Phần
-                                                <span class="text-danger">*</span></label>
-                                            <select class="lesson-field" id="lessonSectionName" name="sectionName"
-                                                required>
-                                                <option th:each="chName : ${chapterNames}"
-                                                    th:if="${chName != 'Chưa phân chương'}" th:value="${chName}"
-                                                    th:text="${chName}" th:selected="${chName == form['sectionName']}">
-                                                    Chương 1</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <div class="lesson-field-row is-name"
-                                        th:if="${chapterNames == null or #lists.isEmpty(chapterNames)}">
-                                        <div>
-                                            <label class="lesson-field-label" for="lessonTitle">Tên bài học <span
-                                                    class="text-danger">*</span></label>
-                                            <input class="lesson-field" id="lessonTitle" name="title" type="text"
-                                                required maxlength="150" th:value="${form['title']}"
-                                                placeholder="Ví dụ: Bài 5: Đồ vật trong lớp học">
-                                        </div>
-                                        <input type="hidden" name="sectionName" th:value="${form['sectionName']}">
+                                    <div class="cs-form-card">
+                                        <th:block th:replace="~{fragments/components/lesson-workspace :: lessonBasics(${selectedSkill.value}, ${editMode}, 'lessonTitle', 'lessonSectionName')}"></th:block>
+                                        <label class="cs-field"><span>Mô tả ngắn</span>
+                                            <textarea class="lesson-field" name="lessonDescription" rows="2" maxlength="500" placeholder="Học viên sẽ học được gì trong bài này"
+                                                th:text="${form['lessonDescription']}"></textarea></label>
                                     </div>
 
-                                    <!-- ============ NGỮ PHÁP ============ -->
-                                    <th:block th:if="${selectedSkill.value == 'GRAMMAR'}">
-                                        <div class="lesson-field-row is-pair">
-                                            <div>
-                                                <label class="lesson-field-label" for="grammarPattern">Mẫu câu <span
-                                                        class="text-danger">*</span></label>
-                                                <input class="lesson-field is-japanese" id="grammarPattern"
-                                                    name="pattern" type="text" maxlength="100" required
-                                                    th:value="${form['pattern']}">
-                                            </div>
-                                            <div>
-                                                <label class="lesson-field-label" for="grammarMeaning">Ý nghĩa <span
-                                                        class="text-danger">*</span></label>
-                                                <input class="lesson-field" id="grammarMeaning" name="meaning"
-                                                    type="text" maxlength="255" required th:value="${form['meaning']}">
-                                            </div>
+<!-- ============ NGỮ PHÁP ============ -->
+                                    <div th:if="${selectedSkill.value == 'GRAMMAR'}">
+                                        <div class="cs-block-head">
+                                            <h3>Mẫu ngữ pháp <small class="cs-count" data-count-of="grammars" data-unit="mẫu"></small></h3>
+                                            <button type="button" class="cs-btn" data-add-row="grammarRowTemplate" title="Tối đa 10 mẫu trong một bài"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm mẫu</button>
                                         </div>
-                                        <div class="mb-3">
-                                            <label class="lesson-field-label" for="grammarFormation">Cấu trúc kết hợp
-                                                <span class="text-danger">*</span></label>
-                                            <textarea class="lesson-field is-japanese" id="grammarFormation"
-                                                name="formation" rows="4" maxlength="500" required
-                                                th:text="${form['formation']}"
-                                                placeholder="VD:&#10;Vば&#9;Vるほど&#10;Aいければ&#9;Aいほど&#10;Aな/Nなら&#9;Aな/Nほど"></textarea>
+                                        <div class="lesson-repeat" data-repeat="grammars">
+                                            <th:block th:each="row : ${form['grammars']}"><th:block th:replace="~{fragments/components/lesson-workspace :: grammarCard(${row})}"></th:block></th:block>
                                         </div>
-                                        <div>
-                                            <label class="lesson-field-label" for="grammarUsage">Cách dùng &amp; Giải
-                                                thích (mỗi dòng một ý ❖)</label>
-                                            <textarea class="lesson-field" id="grammarUsage" name="description" rows="3"
-                                                maxlength="1000" th:text="${form['description']}"></textarea>
-                                        </div>
-                                        <div>
-                                            <div class="lesson-modal-rowhead">
-                                                <span class="lesson-field-label">Ví dụ</span>
-                                                <button type="button" class="lesson-add-row"
-                                                    data-add-row="exampleRowTemplate">
-                                                    <i class="bi bi-plus-lg"></i> Thêm ví dụ
-                                                </button>
-                                            </div>
-                                            <div class="lesson-repeat" data-repeat="examples">
-                                                <div class="lesson-example-row" th:each="row : ${form['examples']}">
-                                                    <input class="lesson-field is-japanese" name="exampleJp" type="text"
-                                                        th:value="${row['exampleJp'] != null and !#strings.isEmpty(row['exampleJp']) ? row['exampleJp'] : row['jp']}"
-                                                        aria-label="Ví dụ (Nhật)" placeholder="Ví dụ (Nhật)">
-                                                    <input class="lesson-field" name="exampleVi" type="text"
-                                                        th:value="${row['exampleVi'] != null and !#strings.isEmpty(row['exampleVi']) ? row['exampleVi'] : row['vi']}"
-                                                        aria-label="Ví dụ (Việt)" placeholder="Ví dụ (Việt)">
-                                                    <button type="button" class="lesson-remove-row"
-                                                        aria-label="Xoá ví dụ">
-                                                        <i class="bi bi-x-circle"></i>
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </th:block>
+                                    </div>
 
                                     <!-- ============ TỪ VỰNG ============ -->
                                     <th:block th:if="${selectedSkill.value == 'VOCABULARY'}">
                                         <div>
-                                            <label class="lesson-field-label" for="vocabDescription">Mô tả ngắn</label>
-                                            <textarea class="lesson-field" id="vocabDescription" name="description"
-                                                rows="2" maxlength="500" th:text="${form['description']}"></textarea>
-                                        </div>
-                                        <div>
-                                            <div class="lesson-modal-rowhead">
-                                                <span class="lesson-field-label">Danh sách từ vựng <span
-                                                        class="text-muted">(có thể thêm nhiều từ)</span></span>
-                                                <button type="button" class="lesson-add-row"
-                                                    data-add-row="wordRowTemplate">
-                                                    <i class="bi bi-plus-lg"></i> Thêm từ
-                                                </button>
-                                            </div>
-                                            <div class="lesson-word-grid lesson-word-head" aria-hidden="true">
-                                                <span>Từ</span><span>Cách đọc</span><span>Từ loại</span><span>Hán
-                                                    Việt</span><span>Nghĩa</span><span>Ví dụ (Nhật)</span><span>Ví dụ
-                                                    (Việt)</span><span></span>
+                                            <div class="cs-block-head">
+                                                <h3>Từ vựng <small class="cs-count" data-count-of="words" data-unit="từ"></small></h3>
+                                                <button type="button" class="cs-btn" data-add-row="wordRowTemplate"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm từ</button>
                                             </div>
                                             <div class="lesson-repeat" data-repeat="words">
                                                 <div class="lesson-word-grid" th:each="row : ${form['words']}">
-                                                    <input class="lesson-field is-japanese" name="word" type="text"
-                                                        th:value="${row['word']}" aria-label="Từ"
-                                                        placeholder="Từ (VD: 次回)">
-                                                    <input class="lesson-field is-japanese" name="wordReading"
-                                                        type="text"
-                                                        th:value="${row['wordReading'] != null and !#strings.isEmpty(row['wordReading']) ? row['wordReading'] : row['reading']}"
-                                                        aria-label="Cách đọc" placeholder="Cách đọc (VD: じかい)">
-                                                    <input class="lesson-field" name="partOfSpeech" type="text"
-                                                        th:value="${row['partOfSpeech'] != null and !#strings.isEmpty(row['partOfSpeech']) ? row['partOfSpeech'] : '(N)'}"
-                                                        aria-label="Từ loại" placeholder="(N)" style="max-width:70px">
-                                                    <input class="lesson-field" name="hanviet" type="text"
-                                                        th:value="${row['hanviet']}" aria-label="Hán Việt"
-                                                        placeholder="VD: THỨ HỒI">
-                                                    <input class="lesson-field" name="wordMeaning" type="text"
-                                                        th:value="${row['wordMeaning'] != null and !#strings.isEmpty(row['wordMeaning']) ? row['wordMeaning'] : row['meaning']}"
-                                                        aria-label="Nghĩa" placeholder="Nghĩa">
-                                                    <input class="lesson-field is-japanese" name="wordExample"
-                                                        type="text"
-                                                        th:value="${row['wordExample'] != null and !#strings.isEmpty(row['wordExample']) ? row['wordExample'] : row['example']}"
-                                                        aria-label="Ví dụ (Nhật)" placeholder="Ví dụ (Nhật)">
-                                                    <input class="lesson-field" name="wordExampleVi" type="text"
-                                                        th:value="${row['wordExampleVi'] != null and !#strings.isEmpty(row['wordExampleVi']) ? row['wordExampleVi'] : row['exampleVi']}"
-                                                        aria-label="Ví dụ (Việt)" placeholder="Ví dụ (Việt)">
-                                                    <button type="button" class="lesson-remove-row"
-                                                        aria-label="Xoá từ" title="Xoá từ"><i class="bi bi-x-circle"></i></button>
+                                                    <label class="cs-field is-4"><span>Từ <b class="text-danger">*</b></span><input class="lesson-field is-japanese" name="word" type="text" th:value="${row['word']}" placeholder="次回"></label>
+                                                    <label class="cs-field is-4"><span>Cách đọc</span><input class="lesson-field is-japanese" name="wordReading" type="text" th:value="${row['wordReading'] != null and !#strings.isEmpty(row['wordReading']) ? row['wordReading'] : row['reading']}" placeholder="じかい"></label>
+                                                    <label class="cs-field is-5"><span>Nghĩa <b class="text-danger">*</b></span><input class="lesson-field" name="wordMeaning" type="text" th:value="${row['wordMeaning'] != null and !#strings.isEmpty(row['wordMeaning']) ? row['wordMeaning'] : row['meaning']}" placeholder="lần sau"></label>
+                                                    <label class="cs-field is-3"><span>Từ loại</span><input class="lesson-field" name="partOfSpeech" type="text" th:value="${row['partOfSpeech'] != null and !#strings.isEmpty(row['partOfSpeech']) ? row['partOfSpeech'] : '(N)'}" placeholder="(N)"></label>
+                                                    <label class="cs-field is-4"><span>Hán Việt</span><input class="lesson-field" name="hanviet" type="text" th:value="${row['hanviet']}" placeholder="THỨ HỒI"></label>
+                                                    <button type="button" class="lesson-remove-row" aria-label="Xóa từ" title="Xóa từ"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                                    <label class="cs-field is-10"><span>Ví dụ tiếng Nhật</span><input class="lesson-field is-japanese" name="wordExample" type="text" th:value="${row['wordExample'] != null and !#strings.isEmpty(row['wordExample']) ? row['wordExample'] : row['example']}"></label>
+                                                    <label class="cs-field is-10"><span>Dịch ví dụ</span><input class="lesson-field" name="wordExampleVi" type="text" th:value="${row['wordExampleVi'] != null and !#strings.isEmpty(row['wordExampleVi']) ? row['wordExampleVi'] : row['exampleVi']}"></label>
                                                 </div>
                                             </div>
                                         </div>
                                     </th:block>
 
                                     <!-- ============ HÁN TỰ ============ -->
-                                    <th:block th:if="${selectedSkill.value == 'KANJI'}">
-                                        <div class="lesson-field-row is-kanji-header">
-                                            <div>
-                                                <label class="lesson-field-label" for="kanjiCharacter">Chữ Hán <span
-                                                        class="text-danger">*</span></label>
-                                                <input class="lesson-field is-japanese lesson-kanji-input"
-                                                    id="kanjiCharacter" name="character" type="text" maxlength="1"
-                                                    required th:value="${form['character']}">
-                                            </div>
-                                            <div>
-                                                <label class="lesson-field-label" for="kanjiHanviet">Âm Hán Việt <span
-                                                        class="text-danger">*</span></label>
-                                                <input class="lesson-field" id="kanjiHanviet" name="hanviet" type="text"
-                                                    maxlength="50" required th:value="${form['hanviet']}"
-                                                    placeholder="VD: Hồi">
-                                            </div>
-                                            <div>
-                                                <label class="lesson-field-label" for="kanjiOn">Âm On</label>
-                                                <input class="lesson-field is-japanese" id="kanjiOn" name="onReading"
-                                                    type="text" th:value="${form['onReading']}" placeholder="VD: カイ">
-                                            </div>
-                                            <div>
-                                                <label class="lesson-field-label" for="kanjiKun">Âm Kun</label>
-                                                <input class="lesson-field is-japanese" id="kanjiKun" name="kunReading"
-                                                    type="text" th:value="${form['kunReading']}" placeholder="VD: まわ・る">
-                                            </div>
+                                    <div th:if="${selectedSkill.value == 'KANJI'}">
+                                        <div class="cs-block-head">
+                                            <h3>Chữ Hán <small class="cs-count" data-count-of="kanjis" data-unit="chữ"></small></h3>
+                                            <button type="button" class="cs-btn" data-add-row="kanjiRowTemplate" title="Tối đa 20 chữ trong một bài"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm chữ</button>
                                         </div>
-                                        <div class="lesson-field-row is-kanji-meta">
-                                            <div>
-                                                <label class="lesson-field-label" for="kanjiMeaning">Nghĩa <span
-                                                        class="text-danger">*</span></label>
-                                                <input class="lesson-field" id="kanjiMeaning" name="kanjiMeaning"
-                                                    type="text" maxlength="200" required
-                                                    th:value="${form['kanjiMeaning']}">
-                                            </div>
-                                            <div>
-                                                <label class="lesson-field-label" for="kanjiStrokes">Số nét <span
-                                                        class="text-danger">*</span></label>
-                                                <input class="lesson-field" id="kanjiStrokes" name="strokeCount"
-                                                    type="number" min="1" max="40" required
-                                                    th:value="${form['strokeCount']}">
-                                            </div>
-                                            <div>
-                                                <label class="lesson-field-label" for="kanjiRadical">Bộ thủ</label>
-                                                <input class="lesson-field is-japanese" id="kanjiRadical" name="radical"
-                                                    type="text" maxlength="32" th:value="${form['radical']}">
-                                            </div>
+                                        <div class="lesson-repeat" data-repeat="kanjis">
+                                            <th:block th:each="row : ${form['kanjis']}"><th:block th:replace="~{fragments/components/lesson-workspace :: kanjiCard(${row})}"></th:block></th:block>
                                         </div>
-                                        <div>
-                                            <div class="lesson-modal-rowhead">
-                                                <span class="lesson-field-label">Từ ghép thường gặp</span>
-                                                <button type="button" class="lesson-add-row"
-                                                    data-add-row="compoundRowTemplate">
-                                                    <i class="bi bi-plus-lg"></i> Thêm từ ghép
-                                                </button>
-                                            </div>
-                                            <div class="lesson-repeat" data-repeat="compounds">
-                                                <div class="lesson-compound-row" th:each="row : ${form['compounds']}">
-                                                    <input class="lesson-field is-japanese" name="compoundWord"
-                                                        type="text"
-                                                        th:value="${row['compoundWord'] != null and !#strings.isEmpty(row['compoundWord']) ? row['compoundWord'] : row['word']}"
-                                                        aria-label="Từ ghép" placeholder="Từ ghép (VD: 回す)">
-                                                    <input class="lesson-field is-japanese" name="compoundReading"
-                                                        type="text"
-                                                        th:value="${row['compoundReading'] != null and !#strings.isEmpty(row['compoundReading']) ? row['compoundReading'] : row['reading']}"
-                                                        aria-label="Cách đọc / Furigana"
-                                                        placeholder="Cách đọc (VD: まわす)">
-                                                    <input class="lesson-field" name="compoundMeaning" type="text"
-                                                        th:value="${row['compoundMeaning'] != null and !#strings.isEmpty(row['compoundMeaning']) ? row['compoundMeaning'] : row['meaning']}"
-                                                        aria-label="Nghĩa của từ ghép"
-                                                        placeholder="Nghĩa (VD: xoay, vặn)">
-                                                    <button type="button" class="lesson-remove-row"
-                                                        aria-label="Xoá từ ghép">
-                                                        <i class="bi bi-x-circle"></i>
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </th:block>
+                                    </div>
 
                                     <!-- ============ NGHE ============ -->
                                     <th:block th:if="${selectedSkill.value == 'LISTENING'}">
-                                        <div>
-                                            <label class="lesson-field-label" for="listeningDescription">Mô tả nội dung
-                                                bài nghe</label>
-                                            <textarea class="lesson-field" id="listeningDescription" name="description"
-                                                rows="2" maxlength="500" placeholder="Mô tả nội dung bài nghe..."
-                                                th:text="${form['description']}"></textarea>
-                                        </div>
                                         <div class="listening-question-section">
-                                            <div class="lesson-modal-rowhead">
-                                                <span class="lesson-field-label"><i
-                                                        class="bi bi-question-circle-fill text-warning me-1"></i>Bộ câu
-                                                    hỏi trắc nghiệm nghe hiểu (<span data-listening-question-count
-                                                        th:text="${#lists.size(form['questions'])}">1</span> câu)</span>
-                                                <button type="button" class="lesson-add-row"
-                                                    data-add-row="listeningQuestionRowTemplate">
-                                                    <i class="bi bi-plus-lg"></i> Thêm câu hỏi
-                                                </button>
+                                            <div class="cs-block-head">
+                                                <h3>Câu hỏi nghe <small class="cs-count">(<span data-listening-question-count th:text="${#lists.size(form['questions'])}">1</span> câu)</small></h3>
+                                                <button type="button" class="cs-btn" data-add-row="listeningQuestionRowTemplate"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm câu hỏi</button>
                                             </div>
                                             <div class="lesson-repeat listening-question-list" data-repeat="questions">
                                                 <div class="listening-question-card"
@@ -1993,8 +954,7 @@
                                                         <strong th:text="|Câu hỏi #${rowStat.count}|">Câu hỏi
                                                             #1</strong>
                                                         <button type="button" class="lesson-remove-row"
-                                                            aria-label="Xoá câu hỏi"><i
-                                                                class="bi bi-x-circle"></i></button>
+                                                            aria-label="Xóa câu hỏi"><i class="bi bi-trash" aria-hidden="true"></i></button>
                                                     </div>
                                                     <label class="lesson-field-label">Bài nghe riêng cho câu hỏi này
                                                         <span class="text-danger">*</span></label>
@@ -2027,26 +987,26 @@
                                                                 th:value="${row['questionAudioUrl']}"
                                                                 aria-label="URL bài nghe"></div>
                                                     </div>
-                                                    <input class="lesson-field is-japanese mb-3" name="questionText"
-                                                        type="text" required th:value="${row['questionText']}"
+                                                    <textarea class="lesson-field is-japanese mb-3" name="questionText"
+                                                        rows="2" required th:text="${row['questionText']}"
                                                         placeholder="Nội dung câu hỏi tiếng Nhật..."
-                                                        aria-label="Nội dung câu hỏi">
-                                                    <div class="listening-question-options">
-                                                        <input class="lesson-field is-japanese" name="optionA"
+                                                        aria-label="Nội dung câu hỏi"></textarea>
+                                                    <div class="listening-question-options" role="radiogroup" aria-label="Đáp án, bấm chữ cái để chọn đáp án đúng">
+                                                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="0" data-letter="A" th:attr="aria-checked=${row['correct'] == null or row['correct'] == '0' or row['correct'] == 0}" aria-label="Đáp án A đúng" title="Chọn A là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionA"
                                                             type="text" required th:value="${row['optionA']}"
-                                                            placeholder="A">
-                                                        <input class="lesson-field is-japanese" name="optionB"
+                                                            placeholder="A"></div>
+                                                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="1" data-letter="B" th:attr="aria-checked=${row['correct'] == '1' or row['correct'] == 1}" aria-label="Đáp án B đúng" title="Chọn B là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionB"
                                                             type="text" required th:value="${row['optionB']}"
-                                                            placeholder="B">
-                                                        <input class="lesson-field is-japanese" name="optionC"
+                                                            placeholder="B"></div>
+                                                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="2" data-letter="C" th:attr="aria-checked=${row['correct'] == '2' or row['correct'] == 2}" aria-label="Đáp án C đúng" title="Chọn C là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionC"
                                                             type="text" required th:value="${row['optionC']}"
-                                                            placeholder="C">
-                                                        <input class="lesson-field is-japanese" name="optionD"
+                                                            placeholder="C"></div>
+                                                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="3" data-letter="D" th:attr="aria-checked=${row['correct'] == '3' or row['correct'] == 3}" aria-label="Đáp án D đúng" title="Chọn D là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionD"
                                                             type="text" required th:value="${row['optionD']}"
-                                                            placeholder="D">
+                                                            placeholder="D"></div>
                                                     </div>
-                                                    <div class="lesson-question-answer mt-3">
-                                                        <span class="lesson-field-label mb-0">Đáp án đúng:</span>
+                                                    <div class="lesson-question-answer">
+                                                        <span>Bấm chữ cái để chọn đáp án đúng.</span>
                                                         <select class="lesson-field listening-correct" name="correct"
                                                             aria-label="Đáp án đúng">
                                                             <option value="0"
@@ -2070,8 +1030,8 @@
 
                                     <!-- ============ ĐỌC HIỂU ============ -->
                                     <th:block th:if="${selectedSkill.value == 'READING'}">
-                                        <div>
-                                            <label class="lesson-field-label" for="readingPassage">Đoạn văn</label>
+                                        <div class="cs-form-card d-block">
+                                            <span class="lesson-field-label d-block">Đoạn văn <span class="text-danger">*</span></span>
                                             <div class="reading-rich-toolbar" role="toolbar"
                                                 aria-label="Định dạng đoạn văn">
                                                 <div class="reading-rich-toolbar-group">
@@ -2125,12 +1085,9 @@
                                                 th:text="${form['passage']}"></textarea>
                                         </div>
                                         <div>
-                                            <div class="lesson-modal-rowhead">
-                                                <span class="lesson-field-label">Câu hỏi</span>
-                                                <button type="button" class="lesson-add-row"
-                                                    data-add-row="questionRowTemplate">
-                                                    <i class="bi bi-plus-lg"></i> Thêm câu hỏi
-                                                </button>
+                                            <div class="cs-block-head">
+                                                <h3>Câu hỏi <small class="cs-count" data-count-of="questions" data-unit="câu"></small></h3>
+                                                <button type="button" class="cs-btn" data-add-row="questionRowTemplate"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm câu hỏi</button>
                                             </div>
                                             <div class="lesson-repeat" data-repeat="questions">
                                                 <div class="lesson-question" th:each="row : ${form['questions']}">
@@ -2141,30 +1098,30 @@
                                                             aria-label="Nội dung câu hỏi"
                                                             placeholder="Câu hỏi tiếng Nhật">
                                                         <button type="button" class="lesson-remove-row"
-                                                            aria-label="Xoá câu hỏi">
-                                                            <i class="bi bi-x-circle"></i>
+                                                            aria-label="Xóa câu hỏi">
+                                                            <i class="bi bi-trash" aria-hidden="true"></i>
                                                         </button>
                                                     </div>
-                                                    <div class="lesson-question-options">
-                                                        <input class="lesson-field is-japanese" name="optionA"
+                                                    <div class="lesson-question-options" role="radiogroup" aria-label="Đáp án, bấm chữ cái để chọn đáp án đúng">
+                                                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="0" data-letter="A" th:attr="aria-checked=${row['correct'] == null or row['correct'] == '0' or row['correct'] == 0}" aria-label="Đáp án A đúng" title="Chọn A là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionA"
                                                             type="text"
                                                             th:value="${row['optionA'] != null ? row['optionA'] : row['a']}"
-                                                            aria-label="Đáp án A" placeholder="A">
-                                                        <input class="lesson-field is-japanese" name="optionB"
+                                                            aria-label="Đáp án A" placeholder="A"></div>
+                                                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="1" data-letter="B" th:attr="aria-checked=${row['correct'] == '1' or row['correct'] == 1}" aria-label="Đáp án B đúng" title="Chọn B là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionB"
                                                             type="text"
                                                             th:value="${row['optionB'] != null ? row['optionB'] : row['b']}"
-                                                            aria-label="Đáp án B" placeholder="B">
-                                                        <input class="lesson-field is-japanese" name="optionC"
+                                                            aria-label="Đáp án B" placeholder="B"></div>
+                                                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="2" data-letter="C" th:attr="aria-checked=${row['correct'] == '2' or row['correct'] == 2}" aria-label="Đáp án C đúng" title="Chọn C là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionC"
                                                             type="text"
                                                             th:value="${row['optionC'] != null ? row['optionC'] : row['c']}"
-                                                            aria-label="Đáp án C" placeholder="C">
-                                                        <input class="lesson-field is-japanese" name="optionD"
+                                                            aria-label="Đáp án C" placeholder="C"></div>
+                                                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="3" data-letter="D" th:attr="aria-checked=${row['correct'] == '3' or row['correct'] == 3}" aria-label="Đáp án D đúng" title="Chọn D là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionD"
                                                             type="text"
                                                             th:value="${row['optionD'] != null ? row['optionD'] : row['d']}"
-                                                            aria-label="Đáp án D" placeholder="D">
+                                                            aria-label="Đáp án D" placeholder="D"></div>
                                                     </div>
                                                     <div class="lesson-question-answer">
-                                                        <span class="lesson-field-label">Đáp án đúng</span>
+                                                        <span>Bấm chữ cái để chọn đáp án đúng.</span>
                                                         <select class="lesson-field" name="correct"
                                                             aria-label="Đáp án đúng">
                                                             <option value="0" th:selected="${row['correct'] == '0'}">A
@@ -2182,48 +1139,35 @@
                                         </div>
                                     </th:block>
 
-                                    <div class="lesson-modal-row">
+                                    <div class="cs-form-card gap-1">
                                         <input type="hidden" name="durationMinutes"
                                             th:value="${#strings.isEmpty(form['durationMinutes']) ? 20 : form['durationMinutes']}">
-                                        <label class="lesson-check">
-                                            <input type="checkbox" name="freePreview" value="true"
-                                                th:checked="${form['freePreview']}">
-                                            <span>Cho học thử miễn phí</span>
-                                        </label>
+                                        <label class="lesson-check"><input type="checkbox" name="freePreview" value="true" th:checked="${form['freePreview']}">
+                                            <span>Cho học thử miễn phí</span></label>
+                                        <label class="lesson-check" th:if="${librarySupported and !editMode and libraryTab == 'create' and selectedEntryId == null}">
+                                            <input type="checkbox" name="saveToLibrary" value="true">
+                                            <span th:text="|Lưu vào thư viện ${#strings.toLowerCase(selectedSkillLabel)} để dùng lại|">Lưu vào thư viện để dùng lại</span></label>
                                     </div>
-
-                                    <label class="lesson-check"
-                                        th:if="${librarySupported and !editMode and libraryTab == 'create' and selectedEntryId == null}">
-                                        <input type="checkbox" name="saveToLibrary" value="true">
-                                        <span>Lưu mục này vào thư viện <span th:text="${selectedSkillLabel}"></span> để
-                                            dùng lại sau</span>
-                                    </label>
                                 </div>
                             </form>
                         </div>
                     </div>
 
                     <div class="lesson-modal-foot">
-                        <button th:if="${editMode and editingLessonStudied}" type="button" class="lesson-modal-delete"
-                            onclick="alert('Bài học này đã có học viên học, không thể xóa!');" title="Xoá bài học">
-                            <i class="bi bi-trash3"></i>Xoá bài học
-                        </button>
-                        <form th:if="${editMode and !editingLessonStudied}" class="lesson-modal-delete-form"
-                            method="post" data-confirm-delete
-                            th:action="@{/manager/lessons/{id}/delete(id=${editingLesson.id})}">
+                        <button th:if="${editMode and editingLessonStudied}" type="button" class="cs-btn cs-btn-danger"
+                            data-notice="Bài học này đã có học viên học nên không thể xóa." data-confirm-title="Không thể xóa"><i class="bi bi-trash" aria-hidden="true"></i>Xóa bài học</button>
+                        <form th:if="${editMode and !editingLessonStudied}" class="m-0" method="post" th:action="@{/manager/lessons/{id}/delete(id=${editingLesson.id})}"
+                            th:attr="data-confirm=|“${editingLesson.title}” sẽ bị xóa khỏi khóa học.|" data-confirm-title="Xóa bài học?" data-confirm-ok="Xóa bài" data-confirm-tone="danger">
                             <input type="hidden" name="courseId" th:value="${selectedCourseId}">
                             <input type="hidden" name="skill" th:value="${selectedSkill.value}">
-                            <button type="submit" class="lesson-modal-delete" title="Xoá bài học">
-                                <i class="bi bi-trash3"></i>Xoá bài học
-                            </button>
+                            <button type="submit" class="cs-btn cs-btn-danger"><i class="bi bi-trash" aria-hidden="true"></i>Xóa bài học</button>
                         </form>
-                        <span class="lesson-modal-placement" th:unless="${editMode}"
-                            th:text="|Bài mới sẽ ở vị trí ${visibleCount + 1} trong kỹ năng ${selectedSkillLabel} (trạng thái: Đang ẩn).|"></span>
+                        <span class="lesson-modal-placement" th:unless="${editMode}">Bài mới nằm cuối nhóm cùng kỹ năng trong chương.</span>
 
                         <div class="lesson-modal-actions">
-                            <a class="lesson-btn lesson-btn-quiet"
-                                th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${selectedSkill.value})}">Huỷ</a>
-                            <button type="submit" form="lessonForm" class="lesson-btn lesson-btn-primary">
+                            <a class="cs-btn"
+                                th:href="@{/manager/lessons(courseId=${selectedCourseId}, skill=${selectedSkill.value})}">Hủy</a>
+                            <button type="submit" form="lessonForm" class="cs-btn cs-btn-primary">
                                 <i class="bi bi-check-lg"></i>Lưu bài học
                             </button>
                         </div>
@@ -2232,67 +1176,41 @@
             </div>
 
             <!-- Row templates cloned by manager-lessons.js -->
-            <template id="exampleRowTemplate">
-                <div class="lesson-example-row">
-                    <input class="lesson-field is-japanese" name="exampleJp" type="text" aria-label="Ví dụ (Nhật)"
-                        placeholder="Ví dụ (Nhật)">
-                    <input class="lesson-field" name="exampleVi" type="text" aria-label="Ví dụ (Việt)"
-                        placeholder="Ví dụ (Việt)">
-                    <button type="button" class="lesson-remove-row" aria-label="Xoá ví dụ"><i
-                            class="bi bi-x-circle"></i></button>
-                </div>
-            </template>
+            <template id="grammarRowTemplate"><th:block th:replace="~{fragments/components/lesson-workspace :: grammarCard(null)}"></th:block></template>
+            <template id="exampleRowTemplate"><th:block th:replace="~{fragments/components/lesson-workspace :: exampleRow(null)}"></th:block></template>
             <template id="wordRowTemplate">
                 <div class="lesson-word-grid">
-                    <input class="lesson-field is-japanese" name="word" type="text" aria-label="Từ"
-                        placeholder="Từ (VD: 次回)">
-                    <input class="lesson-field is-japanese" name="wordReading" type="text" aria-label="Cách đọc"
-                        placeholder="Cách đọc (VD: じかい)">
-                    <input class="lesson-field" name="partOfSpeech" type="text" aria-label="Từ loại" placeholder="(N)"
-                        style="max-width:70px">
-                    <input class="lesson-field" name="hanviet" type="text" aria-label="Hán Việt"
-                        placeholder="VD: THỨ HỒI">
-                    <input class="lesson-field" name="wordMeaning" type="text" aria-label="Nghĩa" placeholder="Nghĩa">
-                    <input class="lesson-field is-japanese" name="wordExample" type="text" aria-label="Ví dụ (Nhật)"
-                        placeholder="Ví dụ (Nhật)">
-                    <input class="lesson-field" name="wordExampleVi" type="text" aria-label="Ví dụ (Việt)"
-                        placeholder="Ví dụ (Việt)">
-                    <button type="button" class="lesson-remove-row" aria-label="Xoá từ" title="Xoá từ"><i
-                            class="bi bi-x-circle"></i></button>
-                </div>
+                                                    <label class="cs-field is-4"><span>Từ <b class="text-danger">*</b></span><input class="lesson-field is-japanese" name="word" type="text" placeholder="次回"></label>
+                                                    <label class="cs-field is-4"><span>Cách đọc</span><input class="lesson-field is-japanese" name="wordReading" type="text" placeholder="じかい"></label>
+                                                    <label class="cs-field is-5"><span>Nghĩa <b class="text-danger">*</b></span><input class="lesson-field" name="wordMeaning" type="text" placeholder="lần sau"></label>
+                                                    <label class="cs-field is-3"><span>Từ loại</span><input class="lesson-field" name="partOfSpeech" type="text" placeholder="(N)"></label>
+                                                    <label class="cs-field is-4"><span>Hán Việt</span><input class="lesson-field" name="hanviet" type="text" placeholder="THỨ HỒI"></label>
+                                                    <button type="button" class="lesson-remove-row" aria-label="Xóa từ" title="Xóa từ"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                                    <label class="cs-field is-10"><span>Ví dụ tiếng Nhật</span><input class="lesson-field is-japanese" name="wordExample" type="text"></label>
+                                                    <label class="cs-field is-10"><span>Dịch ví dụ</span><input class="lesson-field" name="wordExampleVi" type="text"></label>
+                                                </div>
             </template>
-            <template id="compoundRowTemplate">
-                <div class="lesson-compound-row">
-                    <input class="lesson-field is-japanese" name="compoundWord" type="text" aria-label="Từ ghép"
-                        placeholder="Từ ghép (VD: 回す)">
-                    <input class="lesson-field is-japanese" name="compoundReading" type="text"
-                        aria-label="Cách đọc / Furigana" placeholder="Cách đọc (VD: まわす)">
-                    <input class="lesson-field" name="compoundMeaning" type="text" aria-label="Nghĩa của từ ghép"
-                        placeholder="Nghĩa (VD: xoay, vặn)">
-                    <button type="button" class="lesson-remove-row" aria-label="Xoá từ ghép"><i
-                            class="bi bi-x-circle"></i></button>
-                </div>
-            </template>
+            <template id="kanjiRowTemplate"><th:block th:replace="~{fragments/components/lesson-workspace :: kanjiCard(null)}"></th:block></template>
+            <template id="compoundRowTemplate"><th:block th:replace="~{fragments/components/lesson-workspace :: compoundRow(null)}"></th:block></template>
             <template id="questionRowTemplate">
                 <div class="lesson-question">
                     <div class="lesson-question-head">
                         <input class="lesson-field is-japanese" name="questionText" type="text"
                             aria-label="Nội dung câu hỏi" placeholder="Câu hỏi tiếng Nhật">
-                        <button type="button" class="lesson-remove-row" aria-label="Xoá câu hỏi"><i
-                                class="bi bi-x-circle"></i></button>
+                        <button type="button" class="lesson-remove-row" aria-label="Xóa câu hỏi"><i class="bi bi-trash" aria-hidden="true"></i></button>
                     </div>
-                    <div class="lesson-question-options">
-                        <input class="lesson-field is-japanese" name="optionA" type="text" aria-label="Đáp án A"
-                            placeholder="A">
-                        <input class="lesson-field is-japanese" name="optionB" type="text" aria-label="Đáp án B"
-                            placeholder="B">
-                        <input class="lesson-field is-japanese" name="optionC" type="text" aria-label="Đáp án C"
-                            placeholder="C">
-                        <input class="lesson-field is-japanese" name="optionD" type="text" aria-label="Đáp án D"
-                            placeholder="D">
+                    <div class="lesson-question-options" role="radiogroup" aria-label="Đáp án, bấm chữ cái để chọn đáp án đúng">
+                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="0" data-letter="A" aria-checked="true" aria-label="Đáp án A đúng" title="Chọn A là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionA" type="text" aria-label="Đáp án A"
+                            placeholder="A"></div>
+                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="1" data-letter="B" aria-checked="false" aria-label="Đáp án B đúng" title="Chọn B là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionB" type="text" aria-label="Đáp án B"
+                            placeholder="B"></div>
+                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="2" data-letter="C" aria-checked="false" aria-label="Đáp án C đúng" title="Chọn C là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionC" type="text" aria-label="Đáp án C"
+                            placeholder="C"></div>
+                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="3" data-letter="D" aria-checked="false" aria-label="Đáp án D đúng" title="Chọn D là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionD" type="text" aria-label="Đáp án D"
+                            placeholder="D"></div>
                     </div>
                     <div class="lesson-question-answer">
-                        <span class="lesson-field-label">Đáp án đúng</span>
+                        <span>Bấm chữ cái để chọn đáp án đúng.</span>
                         <select class="lesson-field" name="correct" aria-label="Đáp án đúng">
                             <option value="0">A</option>
                             <option value="1">B</option>
@@ -2306,8 +1224,7 @@
                 <div class="listening-question-card">
                     <div class="listening-question-heading">
                         <strong>Câu hỏi mới</strong>
-                        <button type="button" class="lesson-remove-row" aria-label="Xoá câu hỏi"><i
-                                class="bi bi-x-circle"></i></button>
+                        <button type="button" class="lesson-remove-row" aria-label="Xóa câu hỏi"><i class="bi bi-trash" aria-hidden="true"></i></button>
                     </div>
                     <label class="lesson-field-label">Bài nghe riêng cho câu hỏi này <span
                             class="text-danger">*</span></label>
@@ -2330,16 +1247,16 @@
                                 class="lesson-field" name="questionAudioUrl" type="text"
                                 placeholder="https://… hoặc /uploads/…" aria-label="URL bài nghe"></div>
                     </div>
-                    <input class="lesson-field is-japanese mb-3" name="questionText" type="text" required
-                        placeholder="Nội dung câu hỏi tiếng Nhật..." aria-label="Nội dung câu hỏi">
-                    <div class="listening-question-options">
-                        <input class="lesson-field is-japanese" name="optionA" type="text" required placeholder="A">
-                        <input class="lesson-field is-japanese" name="optionB" type="text" required placeholder="B">
-                        <input class="lesson-field is-japanese" name="optionC" type="text" required placeholder="C">
-                        <input class="lesson-field is-japanese" name="optionD" type="text" required placeholder="D">
+                    <textarea class="lesson-field is-japanese mb-3" name="questionText" rows="2" required
+                        placeholder="Nội dung câu hỏi tiếng Nhật..." aria-label="Nội dung câu hỏi"></textarea>
+                    <div class="listening-question-options" role="radiogroup" aria-label="Đáp án, bấm chữ cái để chọn đáp án đúng">
+                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="0" data-letter="A" aria-checked="true" aria-label="Đáp án A đúng" title="Chọn A là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionA" type="text" required placeholder="A"></div>
+                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="1" data-letter="B" aria-checked="false" aria-label="Đáp án B đúng" title="Chọn B là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionB" type="text" required placeholder="B"></div>
+                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="2" data-letter="C" aria-checked="false" aria-label="Đáp án C đúng" title="Chọn C là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionC" type="text" required placeholder="C"></div>
+                        <div class="cs-option"><button type="button" class="cs-option-mark" role="radio" data-correct-mark="3" data-letter="D" aria-checked="false" aria-label="Đáp án D đúng" title="Chọn D là đáp án đúng"></button><input class="lesson-field is-japanese" name="optionD" type="text" required placeholder="D"></div>
                     </div>
-                    <div class="lesson-question-answer mt-3">
-                        <span class="lesson-field-label">Đáp án đúng:</span>
+                    <div class="lesson-question-answer">
+                        <span>Bấm chữ cái để chọn đáp án đúng.</span>
                         <select class="lesson-field listening-correct" name="correct" aria-label="Đáp án đúng">
                             <option value="0">A</option>
                             <option value="1">B</option>
@@ -2357,14 +1274,16 @@
             aria-labelledby="otherLessonModalTitle">
             <div class="modal-dialog modal-dialog-centered lesson-modal-dialog">
                 <div class="modal-content lesson-modal-shell">
-                    <div class="other-lesson-modal-head">
-                        <h2 id="otherLessonModalTitle"
-                            th:text="${editingLesson != null ? 'Sửa bài học khác' : 'Thêm bài học khác'}">Thêm bài học
-                            khác</h2>
-                        <a th:href="@{/manager/lessons(courseId=${selectedCourseId})}" aria-label="Đóng"><i
-                                class="bi bi-x-lg"></i></a>
+                    <div class="lesson-modal-head">
+                        <div class="lesson-editor-headrow">
+                            <div>
+                                <h2 class="lesson-modal-title" id="otherLessonModalTitle" th:text="${editingLesson != null ? 'Sửa bài học' : 'Thêm bài học'}">Thêm bài học</h2>
+                                <p class="lesson-modal-sub" th:text="|${selectedCourse != null ? selectedCourse.title : 'Khóa học'}${courseVersionState != null ? ' · ' + courseVersionState.working().label() : ''}|">Khóa học · Phiên bản 2</p>
+                            </div>
+                            <a class="lesson-close" th:href="@{/manager/lessons(courseId=${selectedCourseId})}" aria-label="Đóng" title="Đóng"><i class="bi bi-x-lg" aria-hidden="true"></i></a>
+                        </div>
                     </div>
-                    <div class="lesson-modal-fields">
+                    <div class="lesson-modal-body is-wide">
                         <form id="lessonForm" class="lesson-modal-form" method="post" enctype="multipart/form-data"
                             data-lesson-editor
                             th:action="${editingLesson != null} ? @{/manager/lessons/{id}(id=${editingLesson.id})} : @{/manager/lessons}">
@@ -2375,34 +1294,11 @@
                                     th:if="${lessonError}" th:text="${lessonError}"></div>
                                 <div class="alert alert-danger py-2 mb-3 lesson-client-alert" role="alert"
                                     style="display:none;"></div>
-                                <div class="lesson-field-row is-name mb-3"
-                                    th:if="${chapterNames != null and !#lists.isEmpty(chapterNames)}">
-                                    <div style="flex: 1 1 55%;">
-                                        <label class="lesson-field-label" for="otherLessonTitle">Tên bài học <span
-                                                class="text-danger">*</span></label>
-                                        <input class="lesson-field" id="otherLessonTitle" name="title" type="text"
-                                            maxlength="150" required th:value="${form['title']}">
-                                    </div>
-                                    <div style="flex: 1 1 45%;">
-                                        <label class="lesson-field-label" for="otherLessonSectionName">Chương / Phần
-                                            <span class="text-danger">*</span></label>
-                                        <select class="lesson-field" id="otherLessonSectionName" name="sectionName"
-                                            required>
-                                            <option th:each="chName : ${chapterNames}"
-                                                th:if="${chName != 'Chưa phân chương'}" th:value="${chName}"
-                                                th:text="${chName}" th:selected="${chName == form['sectionName']}">
-                                                Chương 1</option>
-                                        </select>
-                                    </div>
+                                <div class="cs-form-card">
+                                    <th:block th:replace="~{fragments/components/lesson-workspace :: lessonBasics('OTHER', ${editingLesson != null}, 'otherLessonTitle', 'otherLessonSectionName')}"></th:block>
                                 </div>
-                                <div class="mb-3" th:if="${chapterNames == null or #lists.isEmpty(chapterNames)}">
-                                    <label class="lesson-field-label" for="otherLessonTitle">Tên bài học <span
-                                            class="text-danger">*</span></label>
-                                    <input class="lesson-field" id="otherLessonTitle" name="title" type="text"
-                                        maxlength="150" required th:value="${form['title']}">
-                                    <input type="hidden" name="sectionName" th:value="${form['sectionName']}">
-                                </div>
-                                <label class="lesson-field-label" for="otherLessonContent">Nội dung</label>
+                                <div class="cs-form-card d-block">
+                                <span class="lesson-field-label d-block">Nội dung</span>
                                 <div class="reading-rich-toolbar" role="toolbar" aria-label="Định dạng nội dung">
                                     <div class="reading-rich-toolbar-group">
                                         <button type="button" data-rich-command="bold" aria-label="In đậm"
@@ -2441,28 +1337,30 @@
                                             title="Tăng thụt lề"><i class="bi bi-text-indent-right"></i></button>
                                     </div>
                                 </div>
-                                <div class="reading-rich-editor lesson-field mb-3" id="otherLessonContent"
+                                <div class="reading-rich-editor lesson-field" id="otherLessonContent"
                                     contenteditable="true" role="textbox" aria-multiline="true" aria-label="Nội dung"
                                     data-rich-editor style="min-height:10rem" th:utext="${form['content']}"></div>
                                 <textarea class="reading-rich-value" name="content" data-rich-value
                                     th:text="${form['content']}"></textarea>
+                                </div>
+                                <div class="cs-form-card">
                                 <input type="hidden" name="durationMinutes"
                                     th:value="${#strings.isEmpty(form['durationMinutes']) ? 20 : form['durationMinutes']}">
-                                <label class="lesson-check mt-3">
+                                <label class="lesson-check">
                                     <input type="checkbox" name="freePreview" value="true"
                                         th:checked="${form['freePreview']}">
                                     <span>Cho học thử miễn phí</span>
                                 </label>
+                                </div>
                             </div>
                         </form>
                     </div>
                     <div class="lesson-modal-foot">
-                        <span class="lesson-modal-placement">skill_type sẽ được lưu là NULL, trạng thái ban đầu: Đang
-                            ẩn.</span>
+                        <span class="lesson-modal-placement" th:if="${editingLesson == null}">Bài mới nằm cuối chương.</span>
                         <div class="lesson-modal-actions">
-                            <a class="lesson-btn lesson-btn-quiet"
+                            <a class="cs-btn"
                                 th:href="@{/manager/lessons(courseId=${selectedCourseId})}">Hủy</a>
-                            <button type="submit" form="lessonForm" class="lesson-btn lesson-btn-primary"><i
+                            <button type="submit" form="lessonForm" class="cs-btn cs-btn-primary"><i
                                     class="bi bi-check-lg"></i>Lưu bài học</button>
                         </div>
                     </div>
@@ -2505,7 +1403,7 @@
         });
     </script>
     <!-- Pop-up xem chi tiết đề thi giữa kỳ / cuối kỳ: nội dung nạp từ /manager/exams/{id}/preview. -->
-    <div class="modal fade exam-preview-modal" id="examPreviewModal" tabindex="-1" aria-labelledby="examPreviewTitle"
+    <div class="modal fade cs-modal exam-preview-modal" id="examPreviewModal" tabindex="-1" aria-labelledby="examPreviewTitle"
         aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
             <div class="modal-content">
@@ -2571,41 +1469,7 @@
                 aria-label="Đóng"></button>
         </div>
     </div>
-    <script th:src="@{/js/manager-lessons.js}"></script>
-    <script>
-        (function () {
-            function syncAllRichEditors() {
-                var editors = document.querySelectorAll('[data-rich-editor]');
-                editors.forEach(function (ed) {
-                    var form = ed.closest('form');
-                    var vf = form ? form.querySelector('[data-rich-value]') : (ed.parentElement ? ed.parentElement.querySelector('[data-rich-value]') : null);
-                    if (!vf) return;
-                    if (!ed.innerHTML.trim() && vf.value) {
-                        ed.innerHTML = vf.value;
-                    } else if (ed.innerHTML.trim() && !vf.value) {
-                        vf.value = ed.innerHTML;
-                    }
-                    var update = function () { vf.value = ed.innerHTML; };
-                    ed.addEventListener('input', update);
-                    ed.addEventListener('blur', update);
-                    if (form) form.addEventListener('submit', update);
-                });
-                document.querySelectorAll('button[type="submit"]').forEach(function (btn) {
-                    btn.addEventListener('click', function () {
-                        document.querySelectorAll('[data-rich-editor]').forEach(function (ed) {
-                            var form = ed.closest('form');
-                            var vf = form ? form.querySelector('[data-rich-value]') : (ed.parentElement ? ed.parentElement.querySelector('[data-rich-value]') : null);
-                            if (vf) vf.value = ed.innerHTML;
-                        });
-                    });
-                });
-            }
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', syncAllRichEditors);
-            } else {
-                syncAllRichEditors();
-            }
-        })();
-    </script>
+    <script th:src="@{/js/confirm-dialog.js}"></script>
+    <script th:src="@{/js/manager-lessons.js(v='4')}"></script>
 </div>
 </div>

@@ -209,6 +209,12 @@ public class LearnerCourseController {
         boolean isEnrolled = isEligibleRegistration(registration);
         if (!isEnrolled && !CourseAccess.isPublic(course)) return "redirect:/courses";
         if (CourseAccess.isDraft(course)) return "redirect:/courses/" + course.getId();
+        if (com.jeps.modules.course.service.LearnerCourseVersion.isForeign(lessonRepository, lesson, registration)) {
+            redirectAttributes.addFlashAttribute("errorMessage", isEnrolled
+                    ? "Bài học này không thuộc phiên bản khóa học bạn đã đăng ký."
+                    : "Bài học này không còn trong khóa học.");
+            return "redirect:/courses/" + course.getId();
+        }
         if (!LearnerVisibleLessons.isVisible(lesson)) {
             redirectAttributes.addFlashAttribute("errorMessage", "Bài học này hiện đang tạm ẩn.");
             return "redirect:/courses/" + course.getId();
@@ -228,7 +234,7 @@ public class LearnerCourseController {
             }
         }
 
-        List<Lesson> allCourseLessons = courseService.getCourseLessons(course.getId());
+        List<Lesson> allCourseLessons = lessonsFor(registration, course);
         List<Lesson> courseLessons = LearnerVisibleLessons.filter(allCourseLessons);
         Map<String, List<Lesson>> groupedLessons = courseService.groupLessonsBySection(courseLessons);
 
@@ -416,7 +422,8 @@ public class LearnerCourseController {
             return "redirect:/courses/" + (course != null ? course.getId() : 1);
         }
 
-        List<Lesson> courseLessons = LearnerVisibleLessons.filter(courseService.getCourseLessons(course.getId()));
+        List<Lesson> courseLessons = LearnerVisibleLessons.filter(
+                lessonsFor(registrationService.getRegistration(learner.getId(), course.getId()), course));
         int currentIdx = -1;
         for (int i = 0; i < courseLessons.size(); i++) {
             if (courseLessons.get(i).getId().equals(lesson.getId())) {
@@ -706,8 +713,7 @@ public class LearnerCourseController {
     public String myCourses(Principal principal, HttpSession session, Model model) {
         User learner = getCurrentLearner(principal, session);
         List<CourseRegistration> registrations = registrationService.getUserRegistrations(learner.getId());
-        courseService.populateVisibleLessonCounts(
-                registrations.stream().map(CourseRegistration::getCourse).toList());
+        courseService.populateRegisteredLessonCounts(registrations);
 
         long inProgressCount = registrations.stream()
                 .filter(r -> !"COMPLETED".equalsIgnoreCase(r.getStatus())
@@ -726,6 +732,14 @@ public class LearnerCourseController {
         model.addAttribute("completedCount", completedCount);
         model.addAttribute("activeMenu", "my-courses");
         return "pages/learning/my-courses";
+    }
+
+    /** Học viên đã đăng ký học đúng phiên bản đã mua, kể cả khi khóa học đã có phiên bản mới. */
+    private List<Lesson> lessonsFor(CourseRegistration registration, Course course) {
+        Long versionId = com.jeps.modules.course.service.LearnerCourseVersion.purchasedVersionId(registration);
+        return versionId == null
+                ? courseService.getCourseLessons(course.getId())
+                : courseService.getCourseLessons(course.getId(), versionId);
     }
 
     private boolean ensureCourseAccess(Long userId, Course course) {

@@ -29,8 +29,9 @@ public class ManagerDashboardService {
         long publishedCourses = queryCount("SELECT COUNT(*) FROM courses WHERE UPPER(status) = 'PUBLISHED'");
         long draftCourses = queryCount("SELECT COUNT(*) FROM courses WHERE UPPER(status) = 'DRAFT'");
 
-        long totalLessons = queryCount("SELECT COUNT(*) FROM lessons");
-        long activeLessons = queryCount("SELECT COUNT(*) FROM lessons WHERE UPPER(status) = 'ACTIVE'");
+        long totalLessons = queryCount("SELECT COUNT(*) FROM lessons WHERE version_id = course_working_version(course_id)");
+        long activeLessons = queryCount("SELECT COUNT(*) FROM lessons WHERE UPPER(status) = 'ACTIVE'"
+                + " AND version_id = course_working_version(course_id)");
 
         long totalQuestions = queryCount("SELECT COUNT(*) FROM questions");
         long totalExams = queryCount("SELECT COUNT(*) FROM exams");
@@ -112,7 +113,7 @@ public class ManagerDashboardService {
         try {
             String sql = """
                     SELECT c.course_id, c.title AS course_title, c.level AS jlpt_level, c.status,
-                           (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.course_id) AS lesson_count
+                           (SELECT COUNT(*) FROM lessons l WHERE l.version_id = course_working_version(c.course_id)) AS lesson_count
                     FROM courses c
                     ORDER BY c.course_id DESC
                     LIMIT 5

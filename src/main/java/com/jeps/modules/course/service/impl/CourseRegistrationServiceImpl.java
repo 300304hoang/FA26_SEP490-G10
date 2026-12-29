@@ -172,6 +172,19 @@ public class CourseRegistrationServiceImpl implements CourseRegistrationService 
     }
 
     @Override
+    @Transactional
+    public Long syncPendingVersion(Long registrationId) {
+        registrationRepository.moveToLiveVersion(registrationId);
+        return registrationRepository.findVersionId(registrationId);
+    }
+
+    @Override
+    @Transactional
+    public void usePaidVersion(Long registrationId, Long versionId) {
+        if (versionId != null) registrationRepository.useVersion(registrationId, versionId);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public boolean isUserEnrolled(Long userId, Long courseId) {
         if (userId == null || courseId == null) return false;

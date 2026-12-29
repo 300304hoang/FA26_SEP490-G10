@@ -4,7 +4,6 @@
     content=~{::#mainContent}
 )}">
 <div id="mainContent">
-    <th:block th:replace="~{fragments/components/exam-maintenance :: confirmation}"></th:block>
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
         <div>
             <h2 class="fw-bold mb-1" style="color: var(--navy-dark); font-size:1.65rem;">Quản lý Khóa học</h2>
@@ -40,13 +39,21 @@
     <div class="modal fade" id="courseModal" tabindex="-1" aria-labelledby="courseModalTitle" aria-hidden="true" th:if="${courseForm != null}">
         <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable course-modal-dialog">
             <div class="modal-content border-0 rounded-4 shadow">
-                <form method="post" enctype="multipart/form-data" data-exam-change="edit" th:data-course-title="${maintenanceTitle}" th:action="${courseForm['id'] == '' ? '/manager/courses' : '/manager/courses/' + courseForm['id']}">
+                <form method="post" enctype="multipart/form-data" th:with="infoLocked=${courseVersionState != null and courseVersionState.locked()}" th:action="${courseForm['id'] == '' ? '/manager/courses' : '/manager/courses/' + courseForm['id']}">
                     <input type="hidden" id="courseImageMode" name="imageMode" th:value="${courseForm['imageMode']}">
                     <div class="modal-header">
                         <h2 class="modal-title fs-5 fw-bold" id="courseModalTitle" th:text="${courseForm['id'] == '' ? 'Thêm khóa học' : 'Sửa khóa học'}">Thêm khóa học</h2>
                         <a class="btn-close" th:href="@{/manager/courses}" aria-label="Đóng"></a>
                     </div>
                     <div class="modal-body">
+                        <div class="alert alert-secondary small" th:if="${infoLocked}">
+                            <i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Khóa học đã xuất bản: chỉ sửa được giá và ảnh.
+                            Muốn đổi tên hoặc mô tả, hãy tạo phiên bản mới trong
+                            <a th:href="@{/manager/courses/{id}/view(id=${courseForm['id']})}">trang chi tiết khóa học</a>.
+                        </div>
+                        <div class="alert alert-warning small" th:if="${courseVersionState != null and courseVersionState.hasPendingUpdate()}">
+                            Tên và mô tả được lưu vào bản Draft, chỉ hiện với học viên sau khi xuất bản. Giá và ảnh áp dụng ngay.
+                        </div>
                         <div class="row g-4 align-items-start">
                             <div class="col-12 col-lg-4">
                                 <section class="border rounded-3 p-3">
@@ -95,7 +102,7 @@
                                 <div class="row g-3">
                                     <div class="col-12 col-md-8">
                                         <label class="form-label" for="courseName">Tên khóa học <span class="text-danger">*</span></label>
-                                        <input class="form-control" id="courseName" name="name" required maxlength="255" th:value="${courseForm['name']}"
+                                        <input class="form-control" id="courseName" name="name" th:readonly="${infoLocked}" th:style="${infoLocked} ? 'background-color: var(--bs-secondary-bg)'" required maxlength="255" th:value="${courseForm['name']}"
                                                th:classappend="${courseErrors != null and courseErrors['name'] != null ? ' is-invalid' : ''}">
                                         <div class="invalid-feedback" th:if="${courseErrors != null and courseErrors['name'] != null}" th:text="${courseErrors['name']}"></div>
                                     </div>
@@ -111,40 +118,9 @@
                                         <div class="form-text" th:if="${courseForm['id'] != ''}">Không thể đổi cấp độ sau khi tạo khóa học.</div>
                                         <div class="invalid-feedback" th:if="${courseErrors != null and courseErrors['level'] != null}" th:text="${courseErrors['level']}"></div>
                                     </div>
-                                    <!-- Tạo mới không chọn đề thi; đề giữa kỳ/cuối kỳ được gắn sau, khi sửa khóa học hoặc trong mục Bài học. -->
+                                    <!-- Đề giữa kỳ/cuối kỳ không chọn ở form này mà trong mục Bài học. -->
                                     <div class="col-12" th:if="${courseForm['id'] == ''}">
                                         <div class="form-text mt-0">Đề thi giữa kỳ và cuối kỳ được chọn sau khi tạo khóa học, trong mục Bài học.</div>
-                                    </div>
-                                    <div class="col-12 col-md-6" th:if="${courseForm['id'] != ''}">
-                                        <label class="form-label" for="midtermExamId">Đề thi giữa kỳ</label>
-                                        <div th:if="${linkedMIDTERM}" class="form-text">Đã gắn đề thi giữa kỳ.</div>
-                                        <th:block th:unless="${linkedMIDTERM}">
-                                            <select class="form-select" id="midtermExamId" name="midtermExamId" data-type="MIDTERM"
-                                                    data-label="giữa kỳ" th:data-url="@{/manager/courses/available-exams}">
-                                                <option value="">Chưa chọn (thêm sau)</option>
-                                                <option th:each="exam : ${availableMIDTERM}" th:value="${exam.examId}"
-                                                        th:selected="${param.midtermExamId != null and param.midtermExamId[0] == exam.examId.toString()}"
-                                                        th:text="|${exam.title} (${exam.questionCount} câu · ${exam.statusLabel()})|"></option>
-                                            </select>
-                                            <div class="form-text text-warning-emphasis" role="status"
-                                                 th:text="${#lists.isEmpty(availableMIDTERM) ? 'Chưa có đề thi giữa kỳ cấp ' + courseForm['level'] + ' còn trống. Vui lòng tạo đề thi trước.' : ''}"></div>
-                                        </th:block>
-                                        <div class="form-text">Nếu có bài giữa kỳ, bạn có thể đổi vị trí trong mục Bài học.</div>
-                                    </div>
-                                    <div class="col-12 col-md-6" th:if="${courseForm['id'] != ''}">
-                                        <label class="form-label" for="finalExamId">Đề thi cuối kỳ</label>
-                                        <div th:if="${linkedFINAL}" class="form-text">Đã gắn đề thi cuối kỳ.</div>
-                                        <th:block th:unless="${linkedFINAL}">
-                                            <select class="form-select" id="finalExamId" name="finalExamId" data-type="FINAL"
-                                                    data-label="cuối kỳ" th:data-url="@{/manager/courses/available-exams}">
-                                                <option value="">Chưa chọn (thêm sau)</option>
-                                                <option th:each="exam : ${availableFINAL}" th:value="${exam.examId}"
-                                                        th:selected="${param.finalExamId != null and param.finalExamId[0] == exam.examId.toString()}"
-                                                        th:text="|${exam.title} (${exam.questionCount} câu · ${exam.statusLabel()})|"></option>
-                                            </select>
-                                            <div class="form-text text-warning-emphasis" role="status"
-                                                 th:text="${#lists.isEmpty(availableFINAL) ? 'Chưa có đề thi cuối kỳ cấp ' + courseForm['level'] + ' còn trống. Vui lòng tạo đề thi trước.' : ''}"></div>
-                                        </th:block>
                                     </div>
                                     <!-- Mã khóa học do hệ thống tự sinh khi lưu (JEPS-{cấp độ}-{course_id}) nên không hiển thị trên form. -->
                                     <!-- Khi tạo mới chỉ có giá gốc; giá ưu đãi chỉ được đặt khi sửa khóa học. -->
@@ -163,31 +139,31 @@
                                     </div>
                                     <div class="col-12">
                                         <label class="form-label" for="courseShortDescription">Mô tả ngắn <span class="text-danger">*</span></label>
-                                        <textarea class="form-control" id="courseShortDescription" name="shortDescription" rows="2" maxlength="500" th:text="${courseForm['shortDescription']}"
+                                        <textarea class="form-control" id="courseShortDescription" name="shortDescription" th:readonly="${infoLocked}" th:style="${infoLocked} ? 'background-color: var(--bs-secondary-bg)'" rows="2" maxlength="500" th:text="${courseForm['shortDescription']}"
                                                   th:classappend="${courseErrors != null and courseErrors['shortDescription'] != null ? ' is-invalid' : ''}"></textarea>
                                         <div class="invalid-feedback" th:if="${courseErrors != null and courseErrors['shortDescription'] != null}" th:text="${courseErrors['shortDescription']}"></div>
                                     </div>
                                     <div class="col-12">
                                         <label class="form-label" for="courseDescription">Mô tả chi tiết</label>
-                                        <textarea class="form-control" id="courseDescription" name="description" rows="3" maxlength="2000" th:text="${courseForm['description']}"
+                                        <textarea class="form-control" id="courseDescription" name="description" th:readonly="${infoLocked}" th:style="${infoLocked} ? 'background-color: var(--bs-secondary-bg)'" rows="3" maxlength="2000" th:text="${courseForm['description']}"
                                                   th:classappend="${courseErrors != null and courseErrors['description'] != null ? ' is-invalid' : ''}"></textarea>
                                         <div class="invalid-feedback" th:if="${courseErrors != null and courseErrors['description'] != null}" th:text="${courseErrors['description']}"></div>
                                     </div>
                                     <div class="col-12">
                                         <label class="form-label" for="courseObjectives">Mục tiêu khóa học <span class="text-danger">*</span></label>
-                                        <textarea class="form-control" id="courseObjectives" name="objectives" rows="3" maxlength="5000" th:text="${courseForm['objectives']}"
+                                        <textarea class="form-control" id="courseObjectives" name="objectives" th:readonly="${infoLocked}" th:style="${infoLocked} ? 'background-color: var(--bs-secondary-bg)'" rows="3" maxlength="5000" th:text="${courseForm['objectives']}"
                                                   th:classappend="${courseErrors != null and courseErrors['objectives'] != null ? ' is-invalid' : ''}"></textarea>
                                         <div class="invalid-feedback" th:if="${courseErrors != null and courseErrors['objectives'] != null}" th:text="${courseErrors['objectives']}"></div>
                                     </div>
                                     <div class="col-12">
                                         <label class="form-label" for="coursePrerequisites">Điều kiện tiên quyết</label>
-                                        <textarea class="form-control" id="coursePrerequisites" name="prerequisites" rows="3" maxlength="2000" th:text="${courseForm['prerequisites']}"
+                                        <textarea class="form-control" id="coursePrerequisites" name="prerequisites" th:readonly="${infoLocked}" th:style="${infoLocked} ? 'background-color: var(--bs-secondary-bg)'" rows="3" maxlength="2000" th:text="${courseForm['prerequisites']}"
                                                   th:classappend="${courseErrors != null and courseErrors['prerequisites'] != null ? ' is-invalid' : ''}"></textarea>
                                         <div class="invalid-feedback" th:if="${courseErrors != null and courseErrors['prerequisites'] != null}" th:text="${courseErrors['prerequisites']}"></div>
                                     </div>
                                     <div class="col-12">
                                         <label class="form-label" for="courseTargetAudience">Đối tượng học viên</label>
-                                        <textarea class="form-control" id="courseTargetAudience" name="targetAudience" rows="3" maxlength="2000" th:text="${courseForm['targetAudience']}"
+                                        <textarea class="form-control" id="courseTargetAudience" name="targetAudience" th:readonly="${infoLocked}" th:style="${infoLocked} ? 'background-color: var(--bs-secondary-bg)'" rows="3" maxlength="2000" th:text="${courseForm['targetAudience']}"
                                                   th:classappend="${courseErrors != null and courseErrors['targetAudience'] != null ? ' is-invalid' : ''}"></textarea>
                                         <div class="invalid-feedback" th:if="${courseErrors != null and courseErrors['targetAudience'] != null}" th:text="${courseErrors['targetAudience']}"></div>
                                     </div>
@@ -320,6 +296,8 @@
                             <span class="badge rounded-pill"
                                   th:classappend="${course['statusFilterValue'] == 'PUBLISHED' or course['statusFilterValue'] == 'published' ? ' bg-success' : (course['statusFilterValue'] == 'ARCHIVED' ? ' bg-secondary' : ' bg-warning text-dark')}"
                                   th:text="${course['statusLabel']}">Status</span>
+                            <span class="d-block small text-muted mt-1" th:if="${course['version'] != null and course['version'].live() != null}"
+                                  th:text="|v${course['version'].live().versionNo()}${course['version'].draft() != null ? ' · có Draft v' + course['version'].draft().versionNo() : ''}|">v1</span>
                         </td>
                         <td class="pe-4 py-3">
                             <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -376,6 +354,9 @@
                         <span class="badge px-3 py-1.5 rounded-pill shadow-sm course-manager-badge"
                               th:classappend="${course['statusFilterValue'] == 'PUBLISHED' or course['statusFilterValue'] == 'published' ? ' bg-success' : (course['statusFilterValue'] == 'ARCHIVED' ? ' bg-secondary' : ' bg-warning text-dark')}"
                               th:text="${course['statusLabel']}">Trạng thái</span>
+                        <span class="badge px-3 py-1.5 rounded-pill shadow-sm course-manager-badge bg-warning text-dark"
+                              th:if="${course['version'] != null and course['version'].hasPendingUpdate()}"
+                              th:text="|Draft v${course['version'].draft().versionNo()}|">Draft v2</span>
                     </div>
                     <div class="position-absolute bottom-0 start-0 end-0 px-3 py-2 d-flex justify-content-between align-items-center" style="pointer-events: none;">
                         <span class="badge bg-dark bg-opacity-75 text-white rounded-pill px-2 py-1 small fw-normal">

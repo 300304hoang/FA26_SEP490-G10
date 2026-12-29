@@ -20,7 +20,9 @@
     </div>
     <div class="alert alert-success" th:if="${examSuccess}" th:text="${examSuccess}"></div>
 
-    <p class="alert alert-info" th:if="${examLocked}">Đề thi đang PUBLISHED. Hãy chuyển đề về DRAFT để sửa câu hỏi.</p>
+    <p class="alert alert-info" th:if="${examLocked}" th:text="${versionLocked
+        ? 'Đề thi thuộc phiên bản khóa học đã xuất bản nên không thể sửa câu hỏi. Hãy tạo đề mới và gắn vào phiên bản mới của khóa học.'
+        : 'Đề thi đang PUBLISHED. Hãy chuyển đề về DRAFT để sửa câu hỏi.'}">Đề thi đang PUBLISHED.</p>
 
     <!-- Tiến độ theo phần -->
     <div class="row g-3 mb-4">

@@ -50,16 +50,33 @@ public class CourseExamRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public List<CourseExam> findAvailableExams(String level, String type) {
-        return jdbcTemplate.query("""
-                SELECT e.exam_id, e.exam_type, e.exam_title, e.status,
-                       (SELECT COUNT(*) FROM exam_questions q WHERE q.exam_id = e.exam_id) AS question_count
-                FROM exams e
+    /**
+     * Đề (alias e) đang dùng trong bản làm việc của khóa học: gắn với bài thi của bản đó, hoặc dữ liệu cũ
+     * chỉ có exams.course_id mà không bài học nào trỏ tới. Hai tham số đều là course_id.
+     */
+    private static final String IN_WORKING_VERSION = """
+            (e.exam_id IN (SELECT l.exam_id FROM lessons l WHERE l.version_id = course_working_version(?))
+             OR (e.course_id = ? AND NOT EXISTS (SELECT 1 FROM lessons l WHERE l.exam_id = e.exam_id)))
+            """;
+
+    private static final String EXAM_SELECT = """
+            SELECT e.exam_id, e.exam_type, e.exam_title, e.status,
+                   (SELECT COUNT(*) FROM exam_questions q WHERE q.exam_id = e.exam_id) AS question_count
+            FROM exams e
+            """;
+
+    private static CourseExam map(java.sql.ResultSet rs, int row) throws java.sql.SQLException {
+        return new CourseExam(rs.getLong("exam_id"), rs.getString("exam_type"),
+                rs.getString("exam_title"), rs.getString("status"), rs.getLong("question_count"));
+    }
+
+    /** Đề chưa thuộc khóa nào, hoặc đề của chính khóa này mà bản làm việc không dùng (ví dụ đề của phiên bản trước). */
+    public List<CourseExam> findAvailableExams(String level, String type, Long courseId) {
+        long owner = courseId == null ? -1L : courseId;
+        return jdbcTemplate.query(EXAM_SELECT + """
                 WHERE UPPER(e.exam_type) = ? AND UPPER(e.jlpt_level) = UPPER(?)
-                  AND e.course_id IS NULL
-                ORDER BY e.exam_id
-                """, (rs, row) -> new CourseExam(rs.getLong("exam_id"), rs.getString("exam_type"),
-                rs.getString("exam_title"), rs.getString("status"), rs.getLong("question_count")), type, level);
+                  AND (e.course_id IS NULL OR (e.course_id = ? AND NOT """ + " " + IN_WORKING_VERSION + "))"
+                + " ORDER BY e.exam_id", CourseExamRepository::map, type, level, owner, owner, owner);
     }
 
     public List<Long> linkedCourseIds(long examId) {
@@ -69,46 +86,40 @@ public class CourseExamRepository {
                 """, Long.class, examId, examId);
     }
 
+    /** Gỡ đề khỏi bản làm việc; đề mà phiên bản khác còn dùng thì vẫn thuộc khóa học. */
     public int unassignExam(long examId, long courseId) {
-        return jdbcTemplate.update("UPDATE exams SET course_id = NULL WHERE exam_id = ? AND course_id = ?",
-                examId, courseId);
+        return jdbcTemplate.update("""
+                UPDATE exams SET course_id = CASE WHEN EXISTS (SELECT 1 FROM lessons l WHERE l.exam_id = exams.exam_id)
+                                                  THEN course_id ELSE NULL END
+                WHERE exam_id = ? AND course_id = ?
+                """, examId, courseId);
     }
 
     public int assignExamToCourse(long examId, long courseId, String level, String type) {
+        if (findExamId(courseId, type).isPresent()) return 0;
         return jdbcTemplate.update("""
                 UPDATE exams SET course_id = ?
-                WHERE exam_id = ? AND course_id IS NULL
+                WHERE exam_id = ? AND (course_id IS NULL OR course_id = ?)
                   AND UPPER(jlpt_level) = UPPER(?) AND UPPER(exam_type) = ?
-                  AND NOT EXISTS (SELECT 1 FROM exams assigned
-                                  WHERE assigned.course_id = ? AND UPPER(assigned.exam_type) = ?)
-                """, courseId, examId, level, type, courseId, type);
+                """, courseId, examId, courseId, level, type);
     }
 
     /**
-     * Đề thi loại examType (MIDTERM/FINAL) của khóa học; nếu có nhiều đề (dữ liệu cũ) lấy đề tạo sớm nhất.
+     * Đề thi loại examType (MIDTERM/FINAL) của bản làm việc; nếu có nhiều đề (dữ liệu cũ) lấy đề tạo sớm nhất.
      */
     public Optional<Long> findExamId(long courseId, String examType) {
-        return jdbcTemplate.queryForList(
-                        "SELECT exam_id FROM exams WHERE course_id = ? AND UPPER(exam_type) = ? ORDER BY exam_id LIMIT 1",
-                        Long.class, courseId, examType.toUpperCase(Locale.ROOT))
+        return jdbcTemplate.queryForList("SELECT e.exam_id FROM exams e WHERE UPPER(e.exam_type) = ? AND "
+                                + IN_WORKING_VERSION + " ORDER BY e.exam_id LIMIT 1",
+                        Long.class, examType.toUpperCase(Locale.ROOT), courseId, courseId)
                 .stream().findFirst();
     }
 
-    /** Đề đã gắn theo khóa hoặc theo bài học, kể cả khi thiếu một phía liên kết. */
+    /** Đề đã gắn vào bản làm việc theo khóa hoặc theo bài học, kể cả khi thiếu một phía liên kết. */
     public Map<Long, CourseExam> findLinkedExams(long courseId) {
         Map<Long, CourseExam> exams = new LinkedHashMap<>();
-        List<CourseExam> rows = jdbcTemplate.query("""
-                        SELECT e.exam_id, e.exam_type, e.exam_title, e.status,
-                               (SELECT COUNT(*) FROM exam_questions eq WHERE eq.exam_id = e.exam_id) AS question_count
-                        FROM exams e
-                        WHERE (e.course_id = ? AND UPPER(e.exam_type) IN ('MIDTERM', 'FINAL'))
-                           OR e.exam_id IN (SELECT l.exam_id FROM lessons l WHERE l.course_id = ? AND l.exam_id IS NOT NULL)
-                        ORDER BY e.exam_id
-                        """,
-                (rs, row) -> new CourseExam(rs.getLong("exam_id"), rs.getString("exam_type"),
-                        rs.getString("exam_title"), rs.getString("status"), rs.getLong("question_count")),
-                courseId, courseId);
-        rows.forEach(exam -> exams.put(exam.examId(), exam));
+        jdbcTemplate.query(EXAM_SELECT + " WHERE UPPER(e.exam_type) IN ('MIDTERM', 'FINAL') AND " + IN_WORKING_VERSION
+                        + " ORDER BY e.exam_id", CourseExamRepository::map, courseId, courseId)
+                .forEach(exam -> exams.put(exam.examId(), exam));
         return exams;
     }
 }

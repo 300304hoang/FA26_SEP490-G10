@@ -15,6 +15,10 @@
     <div class="alert alert-danger" th:if="${quizError}" th:text="${quizError}"></div>
     <div class="alert alert-success" th:if="${quizSuccess}" th:text="${quizSuccess}"></div>
 
+    <div class="alert alert-secondary" role="status" th:if="${contentLocked == true}">
+        <i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Quiz thuộc phiên bản khóa học đã xuất bản nên không thể sửa. Hãy tạo phiên bản mới của khóa học để chỉnh sửa.
+    </div>
+
     <!-- Câu hỏi đã gắn vào quiz -->
     <div class="kotoba-card overflow-hidden mb-4">
         <div class="px-4 py-3 border-bottom d-flex justify-content-between align-items-center">
@@ -48,7 +52,7 @@
                         <button type="button" class="btn btn-sm btn-outline-success me-1"
                                 th:attr="data-full-content=${row.content()}, data-options=${row.options()}, data-answer=${row.answerKey()}, data-question-type=${row.questionType()}, data-parent-id=${row.parentId()}, data-question-id=${row.questionId()}"
                                 onclick="showDetail(this)" title="Xem chi tiết câu hỏi"><i class="bi bi-eye"></i></button>
-                        <form th:if="${row.parentId() == null}" method="post"
+                        <form th:if="${row.parentId() == null and contentLocked != true}" method="post"
                               th:action="@{/manager/quizzes/{eid}/questions/{qid}/remove(eid=${quiz.id()}, qid=${row.questionId()})}"
                               th:classappend="${row.questionType() == 'PASSAGE' ? 'confirm-passage' : 'confirm-single'}"
                               class="remove-form" style="display:inline;">
@@ -66,7 +70,7 @@
     </div>
 
     <!-- Tự động chọn câu từ ngân hàng -->
-    <div class="kotoba-card p-4 mb-4">
+    <div class="kotoba-card p-4 mb-4" th:unless="${contentLocked == true}">
         <h5 class="fw-bold mb-3" style="color:var(--navy-dark);">Tự động chọn câu từ ngân hàng</h5>
         <form class="row g-2 align-items-end" method="post"
               th:action="@{/manager/quizzes/{id}/questions/generate(id=${quiz.id()})}">
@@ -88,7 +92,7 @@
     </div>
 
     <!-- Thêm câu hỏi từ ngân hàng -->
-    <div class="kotoba-card p-4">
+    <div class="kotoba-card p-4" th:unless="${contentLocked == true}">
         <h5 class="fw-bold mb-3" style="color:var(--navy-dark);">Thêm câu hỏi từ ngân hàng</h5>
 
         <!-- Bộ lọc -->
@@ -155,7 +159,8 @@
         var sampleChildData = /*[[${sampleChildData}]]*/ {};
     </script>
     <script>
-        document.getElementById('selectAll').addEventListener('change', function() {
+        // Quiz đã khóa thì trang không có phần thêm câu hỏi.
+        document.getElementById('selectAll')?.addEventListener('change', function() {
             document.querySelectorAll('input[name="questionIds"]').forEach(cb => cb.checked = this.checked);
         });
 

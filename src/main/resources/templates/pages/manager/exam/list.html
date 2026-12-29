@@ -1,6 +1,5 @@
 <div th:replace="~{layouts/manager-layout :: html(pageTitle='Quản lý Đề thi - Manager', activeMenu='manager-exams', content=~{::#mainContent})}">
 <div id="mainContent">
-    <th:block th:replace="~{fragments/components/exam-maintenance :: confirmation}"></th:block>
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div><h2 class="fw-bold mb-1" style="color:var(--navy-dark);">Quản lý Đề thi</h2>
             <p class="mb-0 text-muted">Quản lý đề thi và câu hỏi trong đề</p></div>
@@ -58,7 +57,7 @@
         </div>
     </form>
 
-    <form id="exam-batch" method="post" th:action="@{/manager/exams/bulk-status}" data-exam-change="bulk"
+    <form id="exam-batch" method="post" th:action="@{/manager/exams/bulk-status}"
           class="d-flex align-items-center flex-wrap gap-2 mb-3">
         <label for="batch-status">Trạng thái các đề đã chọn</label>
         <select class="form-select form-select-sm w-auto" id="batch-status" name="status">
@@ -81,7 +80,7 @@
                     <td th:text="${jlptStructureMap[exam.jlptLevel]?.durationMinutes + ' phút'}"></td>
                     <td th:text="${exam.totalQuestions}"></td>
                     <td>
-                        <form class="mb-0" method="post" th:action="@{/manager/exams/bulk-status}" data-exam-change="bulk">
+                        <form class="mb-0" method="post" th:action="@{/manager/exams/bulk-status}">
                             <input type="hidden" name="ids" th:value="${exam.examId}">
                             <select class="form-select form-select-sm" name="status" style="min-width: 135px;"
                                     th:attr="aria-label=|Trạng thái đề thi #${exam.examId}|"

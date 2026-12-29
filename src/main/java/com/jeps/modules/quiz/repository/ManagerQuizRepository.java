@@ -36,6 +36,7 @@ public class ManagerQuizRepository {
               AND (? = '' OR c.level = ?)
               AND (? = '' OR l.section_name = ?)
               AND (? = '' OR UPPER(e.status) = UPPER(?))
+              AND (l.lesson_id IS NULL OR l.version_id = course_working_version(l.course_id))
             """;
 
     public List<QuizOption> search(String search, String level, String section, String status, int limit, long offset) {
@@ -62,7 +63,7 @@ public class ManagerQuizRepository {
         jdbcTemplate.query("""
                 SELECT c.level AS jlpt_level, l.section_name, MIN(l.order_index) AS first_order
                 FROM lessons l JOIN courses c ON c.course_id = l.course_id
-                WHERE c.level IS NOT NULL AND c.level <> ''
+                WHERE c.level IS NOT NULL AND c.level <> '' AND l.version_id = course_working_version(l.course_id)
                 GROUP BY c.level, l.section_name
                 ORDER BY c.level DESC, first_order
                 """, rs -> {
@@ -101,7 +102,7 @@ public class ManagerQuizRepository {
         return jdbcTemplate.query("""
                 SELECT l.lesson_id, l.title AS lesson_title, l.section_name, c.title AS course_title, c.level AS jlpt_level
                 FROM lessons l LEFT JOIN courses c ON c.course_id = l.course_id
-                WHERE %s
+                WHERE %s AND l.version_id = course_working_version(l.course_id)
                 ORDER BY c.level DESC, c.course_id, l.order_index, l.lesson_id
                 """.formatted(REGULAR_LESSON),
                 (rs, row) -> {
@@ -127,7 +128,7 @@ public class ManagerQuizRepository {
                 Boolean.class, lessonId, excludeQuizId == null ? -1L : excludeQuizId));
     }
 
-    public long count() { return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM quizzes", Long.class); }
+    public long count() { return countSearch("", "", "", ""); }
 
     public record StatusCheck(String status, long linked, boolean hasInactive) {}
 

@@ -4,6 +4,7 @@ import com.jeps.modules.course.entity.CourseRegistration;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -57,4 +58,24 @@ public interface CourseRegistrationRepository extends JpaRepository<CourseRegist
     List<CourseRegistration> findByUserIdWithCourse(@Param("userId") Long userId);
 
     long countByCourseId(Long courseId);
+
+    /** Đăng ký chưa thanh toán luôn theo phiên bản đang bán. */
+    @Modifying(flushAutomatically = true)
+    @Query(nativeQuery = true, value = """
+            UPDATE course_registrations SET version_id = course_live_version(course_id)
+            WHERE id = :id AND UPPER(TRIM(status)) NOT IN ('ACTIVE', 'COMPLETED')
+              AND version_id <> course_live_version(course_id)
+            """)
+    int moveToLiveVersion(@Param("id") Long registrationId);
+
+    @Query(nativeQuery = true, value = "SELECT version_id FROM course_registrations WHERE id = :id")
+    Long findVersionId(@Param("id") Long registrationId);
+
+    /** Trước khi kích hoạt: học viên nhận đúng phiên bản ghi trên giao dịch đã trả tiền. */
+    @Modifying(flushAutomatically = true)
+    @Query(nativeQuery = true, value = """
+            UPDATE course_registrations SET version_id = :versionId
+            WHERE id = :id AND UPPER(TRIM(status)) NOT IN ('ACTIVE', 'COMPLETED') AND version_id <> :versionId
+            """)
+    int useVersion(@Param("id") Long registrationId, @Param("versionId") Long versionId);
 }

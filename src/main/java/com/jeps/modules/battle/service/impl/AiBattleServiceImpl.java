@@ -106,7 +106,7 @@ public class AiBattleServiceImpl implements AiBattleService {
         saved.setMatchConfig(config);
         player.setUnansweredQuestions(actualQuestionCount);
         ai.setUnansweredQuestions(actualQuestionCount);
-        saved.setStartedAt(now());
+        saved.setStartedAt(now().plus(java.time.Duration.ofMillis(BattleRoundState.AI_COUNTDOWN_MS)));
         battleQuestionRepository.saveAll(snapshots);
         matchRepository.saveAndFlush(saved);
         matchPlayerRepository.save(player);
@@ -987,7 +987,7 @@ public class AiBattleServiceImpl implements AiBattleService {
             snapshots.add(BattleQuestion.builder()
                     .matchId(match.getMatchId()).battleQuestionId(questionId)
                     .questionId(q.getId()).legacyQuestionId(q.getId()).questionOrder(order++)
-                    .questionType(q.getQuestionType()).promptSnapshot(Map.of("content",q.getContent()))
+                    .questionType(q.getQuestionType()).promptSnapshot(BattleQuestionSelector.promptSnapshot(q))
                     .optionsSnapshot(options.options())
                     .correctAnswerSnapshot(Map.of("label",options.correctLabel()))
                     .explanationSnapshot(objectMapper.valueToTree(q.getExplanation()))
@@ -1054,7 +1054,7 @@ public class AiBattleServiceImpl implements AiBattleService {
                     .matchId(matchId).battleQuestionId(questionId)
                     .questionId(source.getId()).legacyQuestionId(source.getId())
                     .questionOrder(nextOrder+index).questionType(source.getQuestionType())
-                    .promptSnapshot(Map.of("content",source.getContent()))
+                    .promptSnapshot(BattleQuestionSelector.promptSnapshot(source))
                     .optionsSnapshot(options.options())
                     .correctAnswerSnapshot(Map.of("label",options.correctLabel()))
                     .explanationSnapshot(objectMapper.valueToTree(source.getExplanation()))

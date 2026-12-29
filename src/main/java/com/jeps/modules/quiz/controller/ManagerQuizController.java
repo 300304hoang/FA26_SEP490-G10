@@ -69,6 +69,7 @@ public class ManagerQuizController {
             var quiz = managerQuizService.findById(id);
             model.addAttribute("quizForm", managerQuizService.toForm(quiz));
             model.addAttribute("published", "PUBLISHED".equals(quiz.status()));
+            model.addAttribute("contentLocked", managerQuizService.isLocked(id));
             addOptions(model);
             model.addAttribute("isEdit", true);
             model.addAttribute("linkedCount", managerQuizService.countQuizQuestions(id));
@@ -127,6 +128,7 @@ public class ManagerQuizController {
         model.addAttribute("isEdit", isEdit);
         if (isEdit) {
             model.addAttribute("published", managerQuizService.isPublished(form.getId()));
+            model.addAttribute("contentLocked", managerQuizService.isLocked(form.getId()));
             model.addAttribute("linkedCount", managerQuizService.countQuizQuestions(form.getId()));
         }
         return "pages/manager/quiz/form";
@@ -144,6 +146,7 @@ public class ManagerQuizController {
             var quiz = managerQuizService.findById(id);
             var filterOptions = managerQuizService.questionFilterOptions();
             model.addAttribute("quiz", quiz);
+            model.addAttribute("contentLocked", managerQuizService.isLocked(id));
             model.addAttribute("availableQuestions", managerQuizService.findAvailableQuestions(id, jlptLevel, skillType, page));
             model.addAttribute("pageUrl", PageLinks.of("/manager/quizzes/" + id + "/questions",
                     "jlptLevel", jlptLevel, "skillType", skillType));

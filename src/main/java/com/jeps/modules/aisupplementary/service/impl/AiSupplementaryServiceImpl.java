@@ -67,7 +67,7 @@ public class AiSupplementaryServiceImpl implements AiSupplementaryService {
         User user = findUserByUsername(username);
         List<CourseRegistration> publishedRegistrations = courseRegistrationService.getUserRegistrations(user.getId())
                 .stream()
-                .filter(r -> r.getCourse() != null && "PUBLISHED".equalsIgnoreCase(r.getCourse().getStatus()))
+                .filter(r -> isStudyable(r.getCourse()))
                 .collect(Collectors.toList());
 
         if (publishedRegistrations.isEmpty()) {
@@ -99,7 +99,7 @@ public class AiSupplementaryServiceImpl implements AiSupplementaryService {
 
         AiSupplementaryPath lp = lpOpt.get();
         Course course = courseRepository.findById(lp.getCourseId()).orElse(null);
-        if (course == null || !"PUBLISHED".equalsIgnoreCase(course.getStatus())) {
+        if (!isStudyable(course)) {
             return AiSupplementaryPageResponse.builder()
                     .hasPath(false)
                     .emptyStateMessage("Khóa học chưa được công bố.")
@@ -111,8 +111,9 @@ public class AiSupplementaryServiceImpl implements AiSupplementaryService {
         String effectiveTargetLevel = !"Chưa xác định".equalsIgnoreCase(courseLevel) ? courseLevel : lp.getTargetLevel();
 
         List<CourseOptionDto> enrolledCourses = toCourseOptions(publishedRegistrations, lp.getCourseId());
-        List<Lesson> lessons = LearnerVisibleLessons.filter(lessonRepository.findByCourseIdOrderByOrderIndexAsc(lp.getCourseId()));
         Optional<CourseRegistration> regOpt = courseRegistrationRepository.findByUserIdAndCourseId(user.getId(), lp.getCourseId());
+        List<Lesson> lessons = LearnerVisibleLessons.filter(com.jeps.modules.course.service.LearnerCourseVersion.lessons(
+                lessonRepository, lp.getCourseId(), regOpt.orElse(null)));
 
         int progressPercent = regOpt.map(CourseRegistration::getProgressPercent).orElse(0);
         int totalLessons = lessons.size();
@@ -219,7 +220,7 @@ public class AiSupplementaryServiceImpl implements AiSupplementaryService {
             return Optional.empty();
         }
         List<CourseRegistration> publishedRegs = courseRegistrationService.getUserRegistrations(userId).stream()
-                .filter(r -> r.getCourse() != null && "PUBLISHED".equalsIgnoreCase(r.getCourse().getStatus()))
+                .filter(r -> isStudyable(r.getCourse()))
                 .collect(Collectors.toList());
         if (publishedRegs.isEmpty()) {
             return Optional.empty();
@@ -394,6 +395,12 @@ public class AiSupplementaryServiceImpl implements AiSupplementaryService {
             log.warn("Could not load learning_recommendations history: {}", ex.getMessage());
             return Collections.emptyList();
         }
+    }
+
+    /** Khóa ngừng bán (ARCHIVED) vẫn học được với học viên đã đăng ký. */
+    private static boolean isStudyable(Course course) {
+        return course != null && ("PUBLISHED".equalsIgnoreCase(course.getStatus())
+                || "ARCHIVED".equalsIgnoreCase(course.getStatus()));
     }
 
     private User findUserByUsername(String username) {

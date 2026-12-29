@@ -37,7 +37,7 @@ public interface FlashcardRepository extends JpaRepository<Flashcard, Long> {
     /*
      * Các truy vấn theo khóa học dưới đây lấy trạng thái ghi nhớ của đúng học viên (:userId) từ bảng
      * user_flashcard_progress; thẻ học viên chưa ôn lần nào được tính là NEW. Chỉ lấy thẻ chính thức
-     * (không người tạo hoặc do Manager/Admin tạo) hoặc thẻ do chính học viên đó tạo.
+     * (không người tạo hoặc do Manager/Admin tạo) hoặc thẻ do chính học viên đó tạo, trong phiên bản khóa học đã mua.
      */
 
     @Query("""
@@ -47,6 +47,8 @@ public interface FlashcardRepository extends JpaRepository<Flashcard, Long> {
             LEFT JOIN com.jeps.modules.flashcard.entity.UserFlashcardProgress p
                    ON p.flashcardId = f.flashcardId AND p.userId = :userId
             WHERE l.course.id = :courseId
+              AND EXISTS (SELECT 1 FROM com.jeps.modules.course.entity.CourseRegistration r
+                          WHERE r.user.id = :userId AND r.versionId = l.versionId)
               AND (f.creatorId IS NULL OR f.creatorId = :userId
                    OR EXISTS (SELECT 1 FROM com.jeps.modules.user.entity.User u
                               WHERE u.id = f.creatorId
@@ -63,6 +65,8 @@ public interface FlashcardRepository extends JpaRepository<Flashcard, Long> {
             JOIN com.jeps.modules.flashcard.entity.UserFlashcardProgress p
                    ON p.flashcardId = f.flashcardId AND p.userId = :userId
             WHERE l.course.id = :courseId
+              AND EXISTS (SELECT 1 FROM com.jeps.modules.course.entity.CourseRegistration r
+                          WHERE r.user.id = :userId AND r.versionId = l.versionId)
               AND (f.creatorId IS NULL OR f.creatorId = :userId
                    OR EXISTS (SELECT 1 FROM com.jeps.modules.user.entity.User u
                               WHERE u.id = f.creatorId
@@ -80,6 +84,8 @@ public interface FlashcardRepository extends JpaRepository<Flashcard, Long> {
             LEFT JOIN com.jeps.modules.flashcard.entity.UserFlashcardProgress p
                    ON p.flashcardId = f.flashcardId AND p.userId = :userId
             WHERE l.course.id = :courseId
+              AND EXISTS (SELECT 1 FROM com.jeps.modules.course.entity.CourseRegistration r
+                          WHERE r.user.id = :userId AND r.versionId = l.versionId)
               AND (f.creatorId IS NULL OR f.creatorId = :userId
                    OR EXISTS (SELECT 1 FROM com.jeps.modules.user.entity.User u
                               WHERE u.id = f.creatorId

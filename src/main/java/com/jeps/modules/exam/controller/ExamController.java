@@ -351,7 +351,7 @@ public class ExamController {
                 result.setRecommendation(null);
             }
             Long courseExamId = (result != null && result.getExamId() != null) ? result.getExamId() : id;
-            populateNextLessonForCourseExam(courseExamId, model);
+            populateNextLessonForCourseExam(courseExamId, userId, model);
         } else if (isPlacement) {
             String targetLevel = (session != null) ? (String) session.getAttribute("placement_target_level") : null;
             String hasStudied = (session != null) ? (String) session.getAttribute("placement_has_studied") : null;
@@ -557,7 +557,7 @@ public class ExamController {
         boolean isCourseExam = isCourseExamResult(result);
         if (isCourseExam && result != null) {
             result.setRecommendation(null);
-            populateNextLessonForCourseExam(result.getExamId(), model);
+            populateNextLessonForCourseExam(result.getExamId(), userId, model);
         }
         model.addAttribute("result", result);
         model.addAttribute("isCourseExam", isCourseExam);
@@ -574,12 +574,12 @@ public class ExamController {
         return "MIDTERM".equals(t) || "FINAL".equals(t);
     }
 
-    private void populateNextLessonForCourseExam(Long examId, Model model) {
+    private void populateNextLessonForCourseExam(Long examId, Long userId, Model model) {
         Exam exam = examId != null && examRepository != null ? examRepository.findById(examId).orElse(null) : null;
         String nextUrl = "/learning/courses";
         String nextLabel = "Tiếp tục bài học tiếp theo";
         if (exam != null) {
-            CourseExamLink link = CourseExamLink.resolve(exam, lessonRepository);
+            CourseExamLink link = CourseExamLink.resolve(exam, lessonRepository, courseRegistrationRepository, userId);
             if (link.courseId() != null) nextUrl = "/courses/" + link.courseId();
             if (link.target() != null) {
                 var lessons = link.orderedLessons();

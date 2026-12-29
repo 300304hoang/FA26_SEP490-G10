@@ -1,11 +1,13 @@
 package com.jeps.modules.question.service;
 
+import com.jeps.modules.manager.courses.service.CourseContentGuard;
 import com.jeps.modules.question.entity.Question;
 import com.jeps.modules.question.entity.QuestionAudioFile;
 import com.jeps.modules.question.repository.QuestionAudioFileRepository;
 import com.jeps.modules.question.repository.QuestionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -25,6 +27,12 @@ public class QuestionAudioGeneratorService {
     private final QuestionAudioFileRepository audioRepository;
     private final TransactionTemplate tx;
     private volatile boolean batchRunning = false;
+    private CourseContentGuard guard;
+
+    @Autowired(required = false)
+    public void setContentGuard(CourseContentGuard guard) {
+        this.guard = guard;
+    }
 
     public QuestionAudioGeneratorService(QuestionRepository questionRepository,
                                          QuestionAudioFileRepository audioRepository,
@@ -38,6 +46,7 @@ public class QuestionAudioGeneratorService {
         Question question = questionRepository.findById(questionId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy câu hỏi #" + questionId));
 
+        if (guard != null) guard.requireQuestionEditable(questionId);
         if (!"LISTENING".equals(question.getSkillType())) {
             throw new IllegalArgumentException("Chỉ tạo audio cho câu hỏi kỹ năng LISTENING.");
         }

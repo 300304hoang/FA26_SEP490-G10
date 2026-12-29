@@ -4,6 +4,8 @@ import com.jeps.common.constants.*;
 import com.jeps.modules.quiz.dto.*;
 import com.jeps.modules.quiz.repository.ManagerQuizRepository;
 import com.jeps.modules.quiz.repository.ManagerQuizRepository.QuestionCheck;
+import com.jeps.modules.manager.courses.service.CourseContentGuard;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -25,6 +27,12 @@ public class ManagerQuizService {
 
     private final ManagerQuizRepository repository;
     private final Random random = new Random();
+    private CourseContentGuard guard;
+
+    @Autowired(required = false)
+    public void setContentGuard(CourseContentGuard guard) {
+        this.guard = guard;
+    }
 
     public ManagerQuizService(ManagerQuizRepository repository) {
         this.repository = repository;
@@ -64,6 +72,7 @@ public class ManagerQuizService {
     @Transactional
     public void create(ManagerQuizForm form) {
         validate(null, form);
+        if (guard != null) guard.requireLessonEditable(form.getLessonId());
         validatePublishReady(null, form);
         repository.insert(form.getLessonId(), clean(form.getTitle()), form.getPassingScore(), form.getStatus());
     }
@@ -74,10 +83,12 @@ public class ManagerQuizService {
 
     @Transactional
     public void update(long id, ManagerQuizForm form) {
+        requireUnlocked(id);
         if (isPublished(id)) {
             throw new IllegalArgumentException("Quiz đã xuất bản. Hãy chuyển quiz về bản nháp (DRAFT) trước khi sửa.");
         }
         validate(id, form);
+        if (guard != null) guard.requireLessonEditable(form.getLessonId());
         validatePublishReady(id, form);
         if (repository.update(id, form.getLessonId(), clean(form.getTitle()), form.getPassingScore(), form.getStatus()) == 0) {
             throw new IllegalArgumentException("Không tìm thấy quiz cần sửa.");
@@ -149,6 +160,7 @@ public class ManagerQuizService {
     @Transactional
     public void addQuestionsToQuiz(long quizId, QuizQuestionForm form) {
         QuizOption quiz = findById(quizId);
+        requireUnlocked(quizId);
         requireDraft(quiz);
         if (form.getQuestionIds() == null || form.getQuestionIds().isEmpty()) {
             throw new IllegalArgumentException("Vui lòng chọn ít nhất một câu hỏi.");
@@ -187,6 +199,7 @@ public class ManagerQuizService {
     /** Lấy ngẫu nhiên câu ACTIVE trong ngân hàng theo cấp độ và số câu từng kỹ năng do manager chọn. */
     @Transactional
     public int generateQuestions(long quizId, QuizGenerateForm form) {
+        requireUnlocked(quizId);
         requireDraft(findById(quizId));
         String level = form.getJlptLevel();
         if (level == null || Arrays.stream(JlptLevelEnum.values()).noneMatch(v -> v.name().equals(level))) {
@@ -222,6 +235,7 @@ public class ManagerQuizService {
     @Transactional
     public void removeQuestionFromQuiz(long quizId, long questionId) {
         QuizOption quiz = findById(quizId);
+        requireUnlocked(quizId);
         requireDraft(quiz);
         Map<Long, QuestionCheck> checks = repository.findQuestionChecks(List.of(questionId));
         QuestionCheck check = checks.get(questionId);
@@ -250,6 +264,7 @@ public class ManagerQuizService {
             var quiz = checks.get(id);
             if (quiz == null) throw new IllegalArgumentException("Không tìm thấy quiz.");
             if (quiz.status().equals(newStatus)) continue;
+            requireUnlocked(id);
             if (publishing && quiz.linked() == 0) {
                 throw new IllegalArgumentException("Quiz #" + id + " chưa có câu hỏi. Không thể chuyển sang PUBLISHED.");
             }
@@ -268,6 +283,15 @@ public class ManagerQuizService {
     }
 
     public record QuizQuestionOptions(List<String> jlptLevels, List<String> skillTypes) {}
+
+    /** Quiz thuộc phiên bản khóa học đã xuất bản. */
+    public boolean isLocked(long id) {
+        return guard != null && guard.isQuizLocked(id);
+    }
+
+    private void requireUnlocked(long id) {
+        if (guard != null) guard.requireQuizEditable(id);
+    }
 
     private void requireDraft(QuizOption quiz) {
         if ("PUBLISHED".equals(quiz.status())) {

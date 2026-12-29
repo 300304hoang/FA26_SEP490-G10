@@ -18,6 +18,8 @@
     <div class="alert alert-danger" role="alert" th:if="${courseError}" th:text="${courseError}"></div>
     <div class="alert alert-success" role="alert" th:if="${courseSuccess}" th:text="${courseSuccess}"></div>
 
+    <th:block th:replace="~{fragments/components/course-version :: plainPanel(${courseVersionState}, ${courseId})}"></th:block>
+
     <div class="row g-4 align-items-start">
         <div class="col-12 col-lg-4">
             <section class="kotoba-card p-4 h-100">
@@ -38,7 +40,11 @@
                        target="_blank" rel="noopener noreferrer" class="small text-break"></a>
                     <span th:unless="${thumbnailUrl != null}" class="text-muted">—</span>
                 </div>
-                <form class="mt-3" method="post" th:action="@{/manager/courses/{id}/status(id=${courseId})}">
+                <form class="mt-3" method="post" th:if="${courseVersionState == null or courseVersionState.live() != null}"
+                      th:action="@{/manager/courses/{id}/status(id=${courseId})}"
+                      th:data-message="${courseNextStatus == 'ARCHIVED' ? 'Ngừng bán khóa học? Học viên đã đăng ký vẫn học bình thường.'
+                          : 'Mở bán lại khóa học?'}"
+                      onsubmit="return confirm(this.dataset.message)">
                     <input type="hidden" name="status" th:value="${courseNextStatus}">
                     <button class="btn btn-sm rounded-pill"
                             th:classappend="${courseNextStatus == 'PUBLISHED' ? ' btn-success' : (courseNextStatus == 'ARCHIVED' ? ' btn-secondary' : ' btn-warning text-dark')}"
@@ -58,6 +64,61 @@
                                           th:classappend="${field.statusClass}" th:text="${field.displayValue}">Published</span>
                                     <span th:unless="${field.status}" th:text="${field.displayValue}">Giá trị</span>
                                 </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+            <section class="kotoba-card overflow-hidden mt-4" th:if="${courseVersions != null and !#lists.isEmpty(courseVersions)}">
+                <h3 class="h6 fw-bold px-4 pt-4" style="color:var(--navy-dark);">Lịch sử phiên bản</h3>
+                <div class="table-responsive">
+                    <table class="table mb-0 align-middle" style="font-size:0.9rem;">
+                        <thead><tr>
+                            <th class="ps-4">Phiên bản</th><th>Trạng thái</th><th>Số bài học</th><th>Học viên</th><th>Ngày xuất bản</th><th class="pe-4">Nội dung cập nhật</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr th:each="version : ${courseVersions}">
+                                <td class="ps-4 fw-semibold" th:text="${version.versionNo()}">1</td>
+                                <td><span class="badge rounded-pill" th:text="${version.statusLabel()}"
+                                          th:classappend="${version.isLive() ? 'bg-success' : (version.isDraft() ? 'bg-warning text-dark' : 'bg-secondary')}">Đang áp dụng</span></td>
+                                <td th:text="${version.lessonCount()}">0</td>
+                                <td th:text="${version.learnerCount()}">0</td>
+                                <td>
+                                    <span th:text="${version.publishedAt() != null ? #temporals.format(version.publishedAt(), 'dd/MM/yyyy HH:mm') : '—'}">—</span>
+                                    <span class="d-block small text-muted" th:if="${version.publishedBy() != null}" th:text="${version.publishedBy()}"></span>
+                                </td>
+                                <td class="pe-4" style="overflow-wrap:anywhere;">
+                                    <span th:text="${version.changeNote() != null ? version.changeNote() : '—'}">—</span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+            <section class="kotoba-card overflow-hidden mt-4" th:if="${coursePriceHistory != null and !#lists.isEmpty(coursePriceHistory)}">
+                <h3 class="h6 fw-bold px-4 pt-4" style="color:var(--navy-dark);">Lịch sử giá</h3>
+                <div class="table-responsive" style="max-height:420px;">
+                    <table class="table mb-0 align-middle" style="font-size:0.9rem;">
+                        <thead><tr>
+                            <th class="ps-4">Thời gian</th><th>Giá khóa học</th><th>Giá ưu đãi</th><th class="pe-4">Người thay đổi</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr th:each="change : ${coursePriceHistory}">
+                                <td class="ps-4 text-nowrap">
+                                    <span th:text="${#temporals.format(change.changedAt(), 'dd/MM/yyyy HH:mm')}">01/01/2027 08:00</span>
+                                    <span class="d-block small text-muted" th:if="${change.initial()}">Giá ban đầu</span>
+                                </td>
+                                <td>
+                                    <span class="text-muted text-decoration-line-through me-1" th:if="${change.priceChanged()}"
+                                          th:text="${change.oldPrice() != null ? #numbers.formatDecimal(change.oldPrice(), 0, 'POINT', 0, 'COMMA') + ' đ' : 'Không có'}">0 đ</span>
+                                    <span th:classappend="${change.priceChanged() ? 'fw-semibold' : ''}" th:text="${change.newPrice() != null ? #numbers.formatDecimal(change.newPrice(), 0, 'POINT', 0, 'COMMA') + ' đ' : 'Không có'}">0 đ</span>
+                                </td>
+                                <td>
+                                    <span class="text-muted text-decoration-line-through me-1" th:if="${change.discountChanged()}"
+                                          th:text="${change.oldDiscountPrice() != null ? #numbers.formatDecimal(change.oldDiscountPrice(), 0, 'POINT', 0, 'COMMA') + ' đ' : 'Không có'}">0 đ</span>
+                                    <span th:classappend="${change.discountChanged() ? 'fw-semibold' : ''}" th:text="${change.newDiscountPrice() != null ? #numbers.formatDecimal(change.newDiscountPrice(), 0, 'POINT', 0, 'COMMA') + ' đ' : 'Không có'}">0 đ</span>
+                                </td>
+                                <td class="pe-4" th:text="${change.changedBy() != null ? change.changedBy() : '—'}">—</td>
                             </tr>
                         </tbody>
                     </table>

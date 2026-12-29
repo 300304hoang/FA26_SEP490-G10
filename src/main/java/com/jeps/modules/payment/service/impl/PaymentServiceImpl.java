@@ -165,6 +165,16 @@ public class PaymentServiceImpl implements PaymentService {
             throw new IllegalArgumentException("Khóa học miễn phí không cần tạo thanh toán.");
         }
 
+        // Giao dịch chờ của phiên bản cũ không dùng lại được; hủy trước để Coin đang giữ được trả về rồi mới tính tiền.
+        Long versionId = courseRegistrationService.syncPendingVersion(registration.getId());
+        for (Payment outdated : paymentRepository.findByUser_IdAndCourse_IdAndStatusOrderByCreatedAtDesc(
+                userId, course.getId(), "PENDING")) {
+            if (versionId == null || outdated.getVersionId() == null || versionId.equals(outdated.getVersionId())) continue;
+            outdated.setStatus("SUPERSEDED");
+            paymentRepository.save(outdated);
+            coinService.releasePaymentReservation(outdated.getId());
+        }
+
         CoinService.CheckoutCoinCalculation coinCalculation =
                 coinService.calculateCheckout(userId, amount,
                         request.getCoinAmountUsed());
@@ -541,6 +551,7 @@ public class PaymentServiceImpl implements PaymentService {
         }
 
         coinService.commitPaymentReservation(payment.getId());
+        courseRegistrationService.usePaidVersion(registration.getId(), payment.getVersionId());
         courseRegistrationService.completePaidRegistration(
                 payment.getUser().getId(),
                 payment.getCourse().getId(),

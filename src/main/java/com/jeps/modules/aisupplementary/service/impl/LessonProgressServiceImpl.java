@@ -11,6 +11,7 @@ import com.jeps.modules.course.service.CourseAccess;
 import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
+import com.jeps.modules.course.service.LearnerCourseVersion;
 import com.jeps.modules.aisupplementary.entity.AiSupplementaryPath;
 import com.jeps.modules.aisupplementary.repository.AiSupplementaryPathRepository;
 import com.jeps.modules.aisupplementary.service.LearnerVisibleLessons;
@@ -65,7 +66,9 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         Optional<CourseRegistration> regOpt = courseRegistrationRepository.findByUserIdAndCourseId(userId, courseId);
         if (regOpt.isPresent()) {
             int currentPercent = regOpt.get().getProgressPercent() != null ? regOpt.get().getProgressPercent() : 0;
-            int totalLessons = lessonRepository.countByCourseId(courseId);
+            Long versionId = LearnerCourseVersion.purchasedVersionId(regOpt.get());
+            int totalLessons = versionId == null ? lessonRepository.countByCourseId(courseId)
+                    : lessonRepository.countByVersionId(versionId);
             applyLegacyInferredCount(dto, currentPercent, totalLessons);
         }
         return dto;
@@ -166,6 +169,12 @@ public class LessonProgressServiceImpl implements LessonProgressService {
             return false;
         }
 
+        if (LearnerCourseVersion.isForeign(lessonRepository, lesson, reg)) {
+            log.warn("Lesson completion denied: lessonId={} is not in the version of courseId={} that userId={} registered for",
+                    lessonId, courseId, userId);
+            return false;
+        }
+
         // Khóa dòng lịch trình học; nếu không có thì lấy bản mới nhất của khóa học làm dự phòng
         List<AiSupplementaryPath> lps = aiSupplementaryPathRepository.findForUpdateByUserIdAndCourseId(userId, courseId);
         AiSupplementaryPath lp = lps.isEmpty() ? null : lps.get(0);
@@ -201,7 +210,7 @@ public class LessonProgressServiceImpl implements LessonProgressService {
 
         LessonProgressMapDto progressDto = parseProgressDto(lp != null ? lp.getLessonProgress() : null);
 
-        List<Lesson> allLessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
+        List<Lesson> allLessons = LearnerCourseVersion.lessons(lessonRepository, courseId, reg);
         List<Lesson> courseLessons = LearnerVisibleLessons.filter(allLessons);
         int totalLessons = courseLessons.size();
 
@@ -281,9 +290,11 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         }
         if (coinService != null) {
             try {
+                // Bài chép sang phiên bản mới vẫn là một bài: chỉ thưởng một lần.
+                Long rootLessonId = lessonRepository.findRootLessonId(lessonId);
                 coinService.processVerifiedRewardByActivity(
                         userId, "LESSON", "LESSON_COMPLETION",
-                        courseId + ":" + lessonId, BigDecimal.valueOf(100));
+                        courseId + ":" + (rootLessonId == null ? lessonId : rootLessonId), BigDecimal.valueOf(100));
                 if (courseCompletedNow) {
                     coinService.processVerifiedRewardByActivity(
                             userId, "LESSON", "COURSE_COMPLETION",
@@ -365,7 +376,8 @@ public class LessonProgressServiceImpl implements LessonProgressService {
                 }
             } else if (courseId != null && lessonId != null) {
                 // order_index bắt đầu từ 0 hoặc không liên tục: xét theo thứ hạng của bài trong danh sách đã sắp xếp
-                List<Lesson> sorted = LearnerVisibleLessons.filter(lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId));
+                List<Lesson> sorted = LearnerVisibleLessons.filter(
+                        LearnerCourseVersion.lessons(lessonRepository, courseRegistrationRepository, userId, courseId));
                 for (int i = 0; i < Math.min(legacyCount, sorted.size()); i++) {
                     if (sorted.get(i).getId().equals(lessonId)) {
                         return true;
@@ -389,7 +401,7 @@ public class LessonProgressServiceImpl implements LessonProgressService {
         if (registration == null || registration.getStatus() == null
                 || !isAccessEligible(registration.getStatus().trim())) return new HashSet<>();
         return getCompletedLessonIds(userId, courseId,
-                lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId), registration);
+                LearnerCourseVersion.lessons(lessonRepository, courseId, registration), registration);
     }
 
     /**

@@ -1,6 +1,5 @@
 package com.jeps.common.constants;
 
-import java.util.List;
 import java.util.Locale;
 
 /**
@@ -30,10 +29,6 @@ public enum LessonStatusEnum {
         return this == ACTIVE;
     }
 
-    public static List<LessonStatusEnum> orderedStatuses() {
-        return List.of(values());
-    }
-
     /** Unknown or blank values fall back to {@link #ACTIVE} because the column is NOT NULL. */
     public static LessonStatusEnum fromParam(String rawValue) {
         if (rawValue == null || rawValue.isBlank()) {
@@ -48,7 +43,4 @@ public enum LessonStatusEnum {
         return ACTIVE;
     }
 
-    public LessonStatusEnum toggled() {
-        return this == ACTIVE ? INACTIVE : ACTIVE;
-    }
 }

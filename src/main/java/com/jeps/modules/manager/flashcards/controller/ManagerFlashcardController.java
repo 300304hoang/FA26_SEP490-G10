@@ -90,6 +90,7 @@ public class ManagerFlashcardController {
             }
             cards.forEach(ManagerFlashcardService::requireEditable);
             model.addAttribute("flashcardSetForm", toSetForm(cards));
+            model.addAttribute("contentLocked", flashcardService.isLessonLocked(cards.get(0).getLessonId()));
             model.addAttribute("editMode", true);
             model.addAttribute("representativeId", representativeId);
             loadLessons(model);

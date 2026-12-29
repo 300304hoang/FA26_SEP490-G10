@@ -58,6 +58,8 @@ public class ManagerFlashcardRepository {
                        MIN(jlpt_level) AS jlpt_level, creator_id, is_custom, COUNT(*) AS card_count,
                        MAX(u.role) AS creator_role, COALESCE(NULLIF(TRIM(MAX(u.full_name)), ''), 'Không xác định') AS creator_name
                 FROM flashcards f LEFT JOIN users u ON u.user_id = f.creator_id
+                WHERE f.lesson_id IS NULL OR NOT flashcard_is_official(f.creator_id, f.is_custom)
+                   OR f.lesson_id IN (SELECT l.lesson_id FROM lessons l WHERE l.version_id = course_working_version(l.course_id))
                 GROUP BY lesson_id, custom_deck_name, creator_id, is_custom
                 ORDER BY MAX(flashcard_id) DESC
                 """, this::mapDeck);

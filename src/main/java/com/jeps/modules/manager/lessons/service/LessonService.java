@@ -5,6 +5,7 @@ import com.jeps.common.constants.LessonStatusEnum;
 import com.jeps.common.constants.SkillTypeEnum;
 import com.jeps.modules.manager.courses.dto.CourseOption;
 import com.jeps.modules.manager.courses.repository.CourseExamRepository;
+import com.jeps.modules.manager.courses.service.CourseContentGuard;
 import com.jeps.modules.manager.courses.service.CourseService;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.LessonInput;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.LessonRow;
@@ -51,6 +52,12 @@ public class LessonService {
     private final LessonRepository lessonRepository;
     private final CourseService courseService;
     private CourseExamRepository courseExamRepository;
+    private CourseContentGuard guard;
+
+    @Autowired(required = false)
+    public void setContentGuard(CourseContentGuard guard) {
+        this.guard = guard;
+    }
 
     /**
      * Khởi tạo service với repository bài học và service khóa học.
@@ -82,6 +89,36 @@ public class LessonService {
     @Transactional(readOnly = true)
     public Optional<LessonRow> findLesson(long lessonId) {
         return lessonRepository.findById(lessonId);
+    }
+
+    /** Số flashcard của từng bài học; lỗi truy vấn thì trả về rỗng. */
+    @Transactional(readOnly = true)
+    public Map<Long, Integer> countFlashcards(List<Long> lessonIds) {
+        try {
+            return lessonRepository.countFlashcards(lessonIds);
+        } catch (Exception exception) {
+            return Map.of();
+        }
+    }
+
+    /** Flashcard đại diện cho bộ thẻ của từng bài học; lỗi truy vấn thì trả về rỗng. */
+    @Transactional(readOnly = true)
+    public Map<Long, Integer> findFlashcardSetIds(List<Long> lessonIds) {
+        try {
+            return lessonRepository.findFlashcardSetIds(lessonIds);
+        } catch (Exception exception) {
+            return Map.of();
+        }
+    }
+
+    /** Số câu hỏi quiz của từng bài học; lỗi truy vấn thì trả về rỗng. */
+    @Transactional(readOnly = true)
+    public Map<Long, Integer> countQuizQuestions(List<Long> lessonIds) {
+        try {
+            return lessonRepository.countQuizQuestions(lessonIds);
+        } catch (Exception exception) {
+            return Map.of();
+        }
     }
 
     /**
@@ -147,11 +184,12 @@ public class LessonService {
 
     /**
      * Tạo bài học thuộc một kỹ năng: kiểm tra dữ liệu, không trùng tên trong cùng chương,
-     * luôn tạo ở trạng thái ẩn (INACTIVE) rồi đánh lại thứ tự khóa học. Trả về ID bài học mới.
+     * rồi đánh lại thứ tự khóa học. Trả về ID bài học mới.
      */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public long create(long courseId, LessonInput rawInput) {
+        courseService.requireContentEditable(courseId);
         LessonInput input = validate(rawInput, false);
         ensureNotExamChapter(courseId, input.sectionName());
         courseService.findCourse(courseId)
@@ -163,31 +201,21 @@ public class LessonService {
             throw new IllegalArgumentException("Tên bài học “" + input.title() + "” đã tồn tại trong chương này.");
         }
 
-        LessonInput inactiveInput = new LessonInput(
-                input.title(),
-                input.sectionName(),
-                input.description(),
-                input.content(),
-                input.skill(),
-                LessonStatusEnum.INACTIVE.name(),
-                input.orderIndex(),
-                input.durationMinutes(),
-                input.freePreview());
-
-        int orderIndex = inactiveInput.orderIndex() == null || inactiveInput.orderIndex() < 1
+        int orderIndex = input.orderIndex() == null || input.orderIndex() < 1
                 ? lessonRepository.nextOrderIndex(courseId)
-                : inactiveInput.orderIndex();
-        long lessonId = lessonRepository.insert(courseId, inactiveInput, orderIndex);
+                : input.orderIndex();
+        long lessonId = lessonRepository.insert(courseId, input, orderIndex);
         normalizeOrders(courseId);
         return lessonId;
     }
 
     /**
-     * Tạo bài học ở cột "Khác" (không thuộc kỹ năng nào), luôn ở trạng thái ẩn và nằm cuối khóa học.
+     * Tạo bài học ở cột "Khác" (không thuộc kỹ năng nào), nằm cuối khóa học.
      */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public long createOther(long courseId, LessonInput rawInput) {
+        courseService.requireContentEditable(courseId);
         LessonInput input = validate(rawInput, true);
         ensureNotExamChapter(courseId, input.sectionName());
         courseService.findCourse(courseId)
@@ -199,19 +227,8 @@ public class LessonService {
             throw new IllegalArgumentException("Tên bài học “" + input.title() + "” đã tồn tại trong chương này.");
         }
 
-        LessonInput inactiveInput = new LessonInput(
-                input.title(),
-                input.sectionName(),
-                input.description(),
-                input.content(),
-                input.skill(),
-                LessonStatusEnum.INACTIVE.name(),
-                input.orderIndex(),
-                input.durationMinutes(),
-                input.freePreview());
-
         int orderIndex = lessonRepository.nextOrderIndex(courseId);
-        long lessonId = lessonRepository.insert(courseId, inactiveInput, orderIndex);
+        long lessonId = lessonRepository.insert(courseId, input, orderIndex);
         normalizeOrders(courseId);
         return lessonId;
     }
@@ -222,7 +239,7 @@ public class LessonService {
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public void update(long lessonId, LessonInput rawInput) {
-        LessonRow existing = requireLesson(lessonId);
+        LessonRow existing = requireEditableLesson(lessonId);
         LessonInput input = validate(rawInput, false);
         ensureNotExamChapter(existing.courseId(), input.sectionName());
 
@@ -250,7 +267,7 @@ public class LessonService {
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public void updateOther(long lessonId, LessonInput rawInput) {
-        LessonRow existing = requireLesson(lessonId);
+        LessonRow existing = requireEditableLesson(lessonId);
         if (SkillTypeEnum.fromParam(existing.skillValue()) != null) {
             throw new IllegalArgumentException("Bài học này không thuộc cột Khác.");
         }
@@ -301,7 +318,7 @@ public class LessonService {
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public void delete(long lessonId) {
-        LessonRow existing = requireLesson(lessonId);
+        LessonRow existing = requireEditableLesson(lessonId);
         if (examLessonIds(existing.courseId()).contains(lessonId)) {
             throw new IllegalArgumentException("Hãy dùng nút Gỡ đề để bỏ bài thi khỏi khóa học.");
         }
@@ -320,12 +337,19 @@ public class LessonService {
     public void renameSection(long courseId, String oldName, String newName) {
         courseService.findCourse(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Khóa học đã chọn không còn tồn tại."));
+        courseService.requireContentEditable(courseId);
         if (examChapterNames(courseId).contains(chapterOf(oldName))) {
             throw new IllegalArgumentException("Không thể đổi tên chương bài thi.");
         }
         ensureNotExamChapter(courseId, newName);
+        // Không gộp hai chương; chỉ đổi chữ hoa/thường của chính chương này thì vẫn được.
+        String current = chapterOf(oldName);
+        String target = chapterOf(newName);
+        if (lessonRepository.findByCourse(courseId).stream().map(this::getChapterName)
+                .anyMatch(name -> !name.equals(current) && name.equalsIgnoreCase(target))) {
+            throw new IllegalArgumentException("Tên chương mới đã được sử dụng trong khóa học.");
+        }
         lessonRepository.renameSection(courseId, oldName, newName);
-        // Đổi sang tên một chương đã có thì hai chương gộp lại: xếp các bài của chúng liền nhau.
         normalizeOrders(courseId);
     }
 
@@ -337,6 +361,7 @@ public class LessonService {
     public void deleteSection(long courseId, String sectionName) {
         courseService.findCourse(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Khóa học đã chọn không còn tồn tại."));
+        courseService.requireContentEditable(courseId);
         if (examChapterNames(courseId).contains(chapterOf(sectionName))) {
             throw new IllegalArgumentException(
                     "Hãy dùng nút Gỡ đề để bỏ bài thi khỏi khóa học.");
@@ -398,6 +423,7 @@ public class LessonService {
     public long addMidtermExam(long courseId, String afterChapter) {
         CourseOption course = courseService.findCourse(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Khóa học đã chọn không còn tồn tại."));
+        courseService.requireContentEditable(courseId);
         if (courseExamRepository == null) {
             throw new IllegalStateException("Chưa cấu hình kho đề thi của khóa học.");
         }
@@ -499,6 +525,7 @@ public class LessonService {
     public ChapterMoveResult moveSection(long courseId, String sectionName, int direction) {
         courseService.findCourse(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Khóa học đã chọn không còn tồn tại."));
+        courseService.requireContentEditable(courseId);
         List<LessonRow> lessons = lessonRepository.findByCourse(courseId);
         List<LessonRepository.ExamLessonLink> links = examLessons(courseId);
         Set<Long> finals = new HashSet<>();
@@ -601,33 +628,13 @@ public class LessonService {
     }
 
     /**
-     * Đổi trạng thái hiển thị của bài học; không truyền trạng thái thì đảo trạng thái hiện tại. Trả về trạng thái mới.
-     */
-    @Transactional
-    @CacheEvict(value = {"courses", "courseDetails", "lessons", "exams"}, allEntries = true)
-    public LessonStatusEnum changeStatus(long lessonId, LessonStatusEnum requestedStatus, boolean confirmMaintenance) {
-        LessonRow existing = requireLesson(lessonId);
-        LessonStatusEnum nextStatus = requestedStatus == null
-                ? existing.status().toggled()
-                : requestedStatus;
-        if (existing.isVisible() && nextStatus == LessonStatusEnum.INACTIVE) {
-            examLessons(existing.courseId()).stream().filter(l -> l.lessonId() == lessonId).findFirst().ifPresent(link -> {
-                courseService.prepareExamChange(List.of(existing.courseId()), confirmMaintenance);
-                lessonRepository.retainExamLink(link);
-            });
-        }
-        lessonRepository.updateStatus(lessonId, nextStatus);
-        return nextStatus;
-    }
-
-    /**
      * Di chuyển bài học lên (direction < 0) hoặc xuống (direction > 0) một vị trí trong cột kỹ năng của chương.
      * Trả về false nếu không thể di chuyển.
      */
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public boolean moveInColumn(long lessonId, int direction, String chapter, String columnSkillValues) {
-        LessonRow existing = requireLesson(lessonId);
+        LessonRow existing = requireEditableLesson(lessonId);
         long courseId = existing.courseId();
         List<LessonRow> allLessons = new ArrayList<>(lessonRepository.findByCourse(courseId));
 
@@ -665,6 +672,7 @@ public class LessonService {
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public void reorderInColumn(long courseId, String chapter, String columnSkillValues, List<Long> submittedIds) {
+        courseService.requireContentEditable(courseId);
         List<LessonRow> allLessons = new ArrayList<>(lessonRepository.findByCourse(courseId));
 
         String targetChapter = chapter == null || chapter.isBlank() ? "Chưa phân chương" : chapter.trim();
@@ -763,6 +771,7 @@ public class LessonService {
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public void saveOrder(long courseId, String skill, List<Long> submittedIds) {
+        courseService.requireContentEditable(courseId);
         String skillValue = resolveSkillValue(skill);
         List<Long> currentIds = lessonRepository.findIdsInOrder(courseId, skillValue);
         List<Long> uniqueIds = new ArrayList<>(new LinkedHashSet<>(submittedIds));
@@ -782,6 +791,14 @@ public class LessonService {
     private void applyOrder(List<Long> orderedIds) {
         if (orderedIds == null || orderedIds.isEmpty()) return;
         lessonRepository.batchUpdateOrders(orderedIds);
+    }
+
+    /** Xếp lại thứ tự sau khi một bài được thêm từ nơi khác (ví dụ bài flashcard): gom theo chương, bài thi cuối kỳ ở cuối. */
+    @Transactional
+    @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
+    public void arrangeLessons(long courseId) {
+        courseService.requireContentEditable(courseId);
+        normalizeOrders(courseId);
     }
 
     /**
@@ -811,6 +828,23 @@ public class LessonService {
     private LessonRow requireLesson(long lessonId) {
         return lessonRepository.findById(lessonId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy bài học cần thao tác."));
+    }
+
+    /** Bài học thuộc phiên bản khóa học đã xuất bản. */
+    @Transactional(readOnly = true)
+    public boolean isLocked(long lessonId) {
+        return guard != null && guard.isLessonLocked(lessonId);
+    }
+
+    /**
+     * Lấy bài học và bảo đảm bài thuộc phiên bản nháp. Khóa có bản nháp vẫn phải xét riêng từng bài,
+     * vì bài của phiên bản đã xuất bản cũng có thể được gửi lên.
+     */
+    private LessonRow requireEditableLesson(long lessonId) {
+        LessonRow lesson = requireLesson(lessonId);
+        courseService.requireContentEditable(lesson.courseId());
+        if (guard != null) guard.requireLessonEditable(lessonId);
+        return lesson;
     }
 
     /**
@@ -843,8 +877,6 @@ public class LessonService {
             throw new IllegalArgumentException("Vui lòng chọn kỹ năng cho bài học.");
         }
 
-        LessonStatusEnum status = LessonStatusEnum.fromParam(rawInput.status());
-
         String sectionName = trim(rawInput.sectionName());
         if (sectionName != null && sectionName.length() > MAX_SECTION_LENGTH) {
             throw new IllegalArgumentException("Chương / Phần tối đa " + MAX_SECTION_LENGTH + " ký tự.");
@@ -876,7 +908,7 @@ public class LessonService {
                 description,
                 content,
                 skill == null ? null : skill.getValue(),
-                status.name(),
+                LessonStatusEnum.ACTIVE.name(),
                 order,
                 duration,
                 rawInput.freePreview());

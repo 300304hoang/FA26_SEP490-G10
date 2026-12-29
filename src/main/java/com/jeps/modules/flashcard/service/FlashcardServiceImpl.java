@@ -371,19 +371,26 @@ public class FlashcardServiceImpl implements FlashcardService {
             return null;
         }
         if (currentUserId == null) return Set.of();
-        Set<Long> enrolledCourseIds = courseRegistrationRepository.findByUserIdWithCourse(currentUserId).stream()
+        List<com.jeps.modules.course.entity.CourseRegistration> eligible =
+                courseRegistrationRepository.findByUserIdWithCourse(currentUserId).stream()
                 .filter(r -> r != null && r.getCourse() != null && r.getCourse().getId() != null)
                 .filter(r -> !com.jeps.modules.course.service.CourseAccess.isDraft(r.getCourse()))
                 .filter(r -> {
                     String st = r.getStatus() != null ? r.getStatus().trim().toUpperCase(Locale.ROOT) : "";
                     return "ACTIVE".equals(st) || "COMPLETED".equals(st);
                 })
-                .map(r -> r.getCourse().getId())
-                .collect(Collectors.toSet());
-        if (enrolledCourseIds.isEmpty()) {
+                .toList();
+        if (eligible.isEmpty()) {
             return Collections.emptySet();
         }
-        return lessonRepository.findWithCourseByCourseIds(enrolledCourseIds).stream()
+        Set<Long> enrolledCourseIds = eligible.stream().map(r -> r.getCourse().getId()).collect(Collectors.toSet());
+        // Mỗi học viên chỉ thấy thẻ của phiên bản khóa học đã mua.
+        Set<Long> versionIds = eligible.stream().map(com.jeps.modules.course.entity.CourseRegistration::getVersionId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        List<Lesson> lessons = versionIds.size() == eligible.size()
+                ? lessonRepository.findWithCourseByVersionIds(versionIds)
+                : lessonRepository.findWithCourseByCourseIds(enrolledCourseIds);
+        return lessons.stream()
                 .filter(l -> l != null && l.getId() != null && l.getCourse() != null
                         && enrolledCourseIds.contains(l.getCourse().getId()))
                 .filter(com.jeps.modules.aisupplementary.service.LearnerVisibleLessons::isVisible)

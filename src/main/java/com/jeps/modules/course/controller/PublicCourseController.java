@@ -51,6 +51,9 @@ public class PublicCourseController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.jeps.modules.aisupplementary.service.LessonProgressService lessonProgressService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.jeps.modules.course.service.CourseUpgradeService courseUpgradeService;
+
     @ModelAttribute("currentRole")
     public String currentRole(HttpSession session) {
         Object role = session.getAttribute("role");
@@ -106,7 +109,7 @@ public class PublicCourseController {
 
             if (activeReg != null) {
                 activeCourse = activeReg.getCourse();
-                List<Lesson> lessons = LearnerVisibleLessons.filter(courseService.getCourseLessons(activeCourse.getId()));
+                List<Lesson> lessons = LearnerVisibleLessons.filter(lessonsFor(activeReg, activeCourse.getId()));
                 totalLessons = lessons.size();
                 if (!lessons.isEmpty() && lessonProgressService != null) {
                     Set<Long> completedIds = lessonProgressService.getCompletedLessonIds(currentUser.getId(), activeCourse.getId());
@@ -218,7 +221,7 @@ public class PublicCourseController {
             }
         }
         java.math.BigDecimal finalPrice = priceCalculator.calculateFinalPrice(course);
-        List<Lesson> lessons = courseService.getCourseLessons(id);
+        List<Lesson> lessons = lessonsFor(registration, id);
         course.setVisibleLessonCount(lessons.size());
         List<Course> relatedCourses = courseService.getOtherCourses(id, course.getLevel(), 3);
         courseService.populateVisibleLessonCounts(relatedCourses);
@@ -233,10 +236,8 @@ public class PublicCourseController {
             model.addAttribute("currentUser", currentUser);
         }
 
-        com.jeps.modules.exam.entity.Exam midtermExam = examService
-                .getCourseExamsByType(id, "MIDTERM").stream().findFirst().orElse(null);
-        com.jeps.modules.exam.entity.Exam finalExam = examService
-                .getCourseExamsByType(id, "FINAL").stream().findFirst().orElse(null);
+        com.jeps.modules.exam.entity.Exam midtermExam = findVersionExam(id, "MIDTERM", lessons);
+        com.jeps.modules.exam.entity.Exam finalExam = findVersionExam(id, "FINAL", lessons);
 
         Set<Long> unlockedExamIds = new HashSet<>();
         Map<Long, com.jeps.modules.exam.dto.ExamPrerequisiteResult> examPrereqMap = new HashMap<>();
@@ -294,9 +295,28 @@ public class PublicCourseController {
         model.addAttribute("examPrereqMap", examPrereqMap);
         model.addAttribute("isEnrolled", isEnrolled);
         model.addAttribute("registration", registration);
+        if (courseUpgradeService != null && currentUser != null && registration != null) {
+            model.addAttribute("newerVersionNo",
+                    courseUpgradeService.findNewerVersionNo(currentUser.getId(), id).orElse(null));
+        }
         model.addAttribute("relatedCourses", relatedCourses);
         model.addAttribute("activeMenu", "courses");
         return "pages/learning/course-detail";
+    }
+
+    /** Bài học của phiên bản đã mua; người chưa đăng ký xem phiên bản đang bán. */
+    private List<Lesson> lessonsFor(CourseRegistration registration, Long courseId) {
+        Long versionId = com.jeps.modules.course.service.LearnerCourseVersion.purchasedVersionId(registration);
+        return versionId == null
+                ? courseService.getCourseLessons(courseId)
+                : courseService.getCourseLessons(courseId, versionId);
+    }
+
+    /** Một khóa có thể có đề khác nhau giữa các phiên bản: chỉ lấy đề nằm trong danh sách bài học đang xem. */
+    private com.jeps.modules.exam.entity.Exam findVersionExam(Long courseId, String type, List<Lesson> lessons) {
+        return examService.getCourseExamsByType(courseId, type).stream()
+                .filter(exam -> com.jeps.modules.exam.service.CourseExamLink.belongsTo(exam, lessons, lessonRepository))
+                .findFirst().orElse(null);
     }
 
     private boolean isAccessEligible(String status) {

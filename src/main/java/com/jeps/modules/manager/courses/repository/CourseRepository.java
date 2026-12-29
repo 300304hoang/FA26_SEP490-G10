@@ -71,8 +71,8 @@ public class CourseRepository {
                 + optionalColumn(columns, "course_skills", "covered_skills") + ", "
                 + optionalColumn(columns, "course_featured", "is_featured", "featured") + ", "
                 + "(SELECT CASE WHEN COUNT(l.duration_minutes) = 0 THEN NULL ELSE SUM(l.duration_minutes) END "
-                + "FROM lessons l WHERE l.course_id = c.course_id" + EXCLUDE_RESERVED + ") AS course_duration_minutes, "
-                + "(SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.course_id" + EXCLUDE_RESERVED + ") AS lesson_count "
+                + "FROM lessons l WHERE l.version_id = course_working_version(c.course_id)" + EXCLUDE_RESERVED + ") AS course_duration_minutes, "
+                + "(SELECT COUNT(*) FROM lessons l WHERE l.version_id = course_working_version(c.course_id)" + EXCLUDE_RESERVED + ") AS lesson_count "
                 + "FROM courses c";
     }
 
@@ -122,19 +122,12 @@ public class CourseRepository {
         return value == null ? null : Boolean.parseBoolean(value.toString());
     }
 
-    /**
-     * Chỉ lần chuyển từ trạng thái đã xuất bản mới kích hoạt thông báo.
-     */
-    public boolean draftIfPublished(long courseId) {
-        return jdbcTemplate.update("UPDATE courses SET status = 'DRAFT' WHERE course_id = ? AND UPPER(TRIM(status)) IN ('PUBLISHED','ACTIVE','PUBLIC')",
-                courseId) == 1;
-    }
-
-    public List<Long> enrolledUserIds(long courseId) {
-        return jdbcTemplate.queryForList("""
-                SELECT DISTINCT user_id FROM course_registrations
-                WHERE course_id = ? AND UPPER(TRIM(status)) IN ('ACTIVE', 'COMPLETED')
-                """, Long.class, courseId);
+    /** Giá và ảnh bìa không thuộc phiên bản nội dung nên sửa được cả khi khóa học đang bán. */
+    public int updateSalesInfo(long courseId, Double price, Double discountPrice, String thumbnailUrl) {
+        return jdbcTemplate.update("""
+                UPDATE courses SET price = ?, discount_price = ?, thumbnail_url = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE course_id = ?
+                """, price, discountPrice, thumbnailUrl, courseId);
     }
 
     public Optional<String> findStatusById(long courseId) {

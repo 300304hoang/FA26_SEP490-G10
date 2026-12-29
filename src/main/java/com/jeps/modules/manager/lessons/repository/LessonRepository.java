@@ -15,8 +15,10 @@ import org.springframework.stereotype.Repository;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -83,7 +85,7 @@ public class LessonRepository {
      * Lấy toàn bộ bài học của khóa học theo thứ tự.
      */
     public List<LessonRow> findByCourse(long courseId) {
-        return jdbcTemplate.query(LESSON_SELECT + " AND course_id = ? ORDER BY order_index, lesson_id",
+        return jdbcTemplate.query(LESSON_SELECT + " AND version_id = course_working_version(?) ORDER BY order_index, lesson_id",
                 lessonRowMapper, courseId);
     }
 
@@ -101,7 +103,7 @@ public class LessonRepository {
      */
     public List<Long> findIdsInOrder(long courseId, String skill) {
         return jdbcTemplate.queryForList(
-                "SELECT lesson_id FROM lessons WHERE course_id = ?" + EXCLUDE_RESERVED + " AND " + SKILL_VALUE
+                "SELECT lesson_id FROM lessons WHERE version_id = course_working_version(?)" + EXCLUDE_RESERVED + " AND " + SKILL_VALUE
                         + " IS NOT DISTINCT FROM ? ORDER BY order_index, lesson_id",
                 Long.class, courseId, skill);
     }
@@ -111,7 +113,7 @@ public class LessonRepository {
      */
     public int nextOrderIndex(long courseId) {
         Integer highest = jdbcTemplate.queryForObject(
-                "SELECT COALESCE(MAX(order_index), 0) FROM lessons WHERE course_id = ?" + EXCLUDE_RESERVED,
+                "SELECT COALESCE(MAX(order_index), 0) FROM lessons WHERE version_id = course_working_version(?)" + EXCLUDE_RESERVED,
                 Integer.class, courseId);
         return highest == null ? 1 : highest + 1;
     }
@@ -183,19 +185,13 @@ public class LessonRepository {
         int changed = jdbcTemplate.update("""
                 UPDATE lessons SET exam_id = NULL, skill_type = 'EXAM', status = 'INACTIVE',
                        section_name = ?, updated_at = NOW()
-                WHERE course_id = ? AND lesson_id = ? AND (exam_id IS NULL OR exam_id = ?)
+                WHERE version_id = course_working_version(?) AND lesson_id = ? AND (exam_id IS NULL OR exam_id = ?)
                 """, chapter, courseId, matches.get(0).lessonId(), examId);
         if (changed != 1) throw new IllegalArgumentException("Bài thi đã thay đổi. Vui lòng tải lại trang.");
     }
 
-    /** Ghi liên kết cũ trước khi ẩn để không nhầm bài thi đang gắn với dòng đã gỡ. */
-    public void retainExamLink(ExamLessonLink link) {
-        jdbcTemplate.update("UPDATE lessons SET exam_id = ? WHERE lesson_id = ? AND exam_id IS NULL",
-                link.examId(), link.lessonId());
-    }
-
     public Optional<LessonRow> reservedExam(long courseId, String chapter) {
-        List<LessonRow> rows = jdbcTemplate.query(LESSON_SELECT_BASE + " AND course_id = ? AND section_name = ? AND "
+        List<LessonRow> rows = jdbcTemplate.query(LESSON_SELECT_BASE + " AND version_id = course_working_version(?) AND section_name = ? AND "
                 + RESERVED_EXAM, lessonRowMapper, courseId, chapter);
         if (rows.size() > 1) throw new IllegalArgumentException("Có nhiều bài thi đã gỡ trong cùng chương.");
         return rows.stream().findFirst();
@@ -233,7 +229,7 @@ public class LessonRepository {
                         WITH legacy AS (
                             SELECT course_id, section_name, MIN(lesson_id) AS lesson_id
                             FROM lessons
-                            WHERE course_id = ? AND exam_id IS NULL
+                            WHERE version_id = course_working_version(?) AND exam_id IS NULL
                               AND (UPPER(skill_type) = 'EXAM' OR UPPER(lesson_type) = 'EXAM')
                               AND COALESCE(UPPER(TRIM(status)), '') IN ('', 'ACTIVE')
                             GROUP BY course_id, section_name HAVING COUNT(*) = 1
@@ -246,8 +242,8 @@ public class LessonRepository {
                             AND old_link.section_name = CASE UPPER(e.exam_type)
                                 WHEN 'MIDTERM' THEN 'Kiểm tra giữa kỳ' WHEN 'FINAL' THEN 'Kiểm tra cuối kỳ' END
                             AND NOT EXISTS (SELECT 1 FROM lessons direct_link
-                                            WHERE direct_link.course_id = l.course_id AND direct_link.exam_id = e.exam_id))
-                        WHERE l.course_id = ?
+                                            WHERE direct_link.version_id = l.version_id AND direct_link.exam_id = e.exam_id))
+                        WHERE l.version_id = course_working_version(?)
                           AND UPPER(e.exam_type) IN ('MIDTERM', 'FINAL')
                         ORDER BY l.order_index, l.lesson_id
                         """,
@@ -299,14 +295,6 @@ public class LessonRepository {
                 """, lessonId);
         jdbcTemplate.update("DELETE FROM quizzes WHERE lesson_id = ?", lessonId);
         jdbcTemplate.update("DELETE FROM lessons WHERE lesson_id = ?", lessonId);
-    }
-
-    /**
-     * Cập nhật trạng thái hiển thị của bài học.
-     */
-    public void updateStatus(long lessonId, LessonStatusEnum status) {
-        jdbcTemplate.update("UPDATE lessons SET status = ?, updated_at = NOW() WHERE lesson_id = ?",
-                status.name(), lessonId);
     }
 
     /**
@@ -365,7 +353,7 @@ public class LessonRepository {
      */
     public int renameSection(long courseId, String oldName, String newName) {
         return jdbcTemplate.update("UPDATE lessons SET section_name = ?, updated_at = NOW() " +
-                        "WHERE course_id = ? AND section_name = ?", newName, courseId, oldName);
+                        "WHERE version_id = course_working_version(?) AND section_name = ?", newName, courseId, oldName);
     }
 
     /**
@@ -373,7 +361,7 @@ public class LessonRepository {
      */
     public int clearSection(long courseId, String sectionName) {
         return jdbcTemplate.update("UPDATE lessons SET section_name = NULL, updated_at = NOW() " +
-                        "WHERE course_id = ? AND section_name = ?", courseId, sectionName);
+                        "WHERE version_id = course_working_version(?) AND section_name = ?", courseId, sectionName);
     }
 
     /**
@@ -402,6 +390,33 @@ public class LessonRepository {
         return new HashSet<>(ids);
     }
 
+    /** Số flashcard của từng bài học (bài không có thẻ thì không có trong kết quả). */
+    public Map<Long, Integer> countFlashcards(List<Long> lessonIds) {
+        return numberByLesson("SELECT lesson_id, COUNT(*) AS total FROM flashcards WHERE lesson_id IN (%s) GROUP BY lesson_id", lessonIds);
+    }
+
+    /** Flashcard đầu tiên của từng bài học, dùng làm ID mở trang sửa cả bộ thẻ. */
+    public Map<Long, Integer> findFlashcardSetIds(List<Long> lessonIds) {
+        return numberByLesson("SELECT lesson_id, MIN(flashcard_id) AS total FROM flashcards WHERE lesson_id IN (%s) GROUP BY lesson_id", lessonIds);
+    }
+
+    /** Số câu hỏi trong quiz của từng bài học, không tính đoạn văn/bài nghe đi kèm và quiz riêng của học viên. */
+    public Map<Long, Integer> countQuizQuestions(List<Long> lessonIds) {
+        return numberByLesson("""
+                SELECT z.lesson_id, COUNT(*) AS total
+                FROM quizzes z JOIN quiz_questions zq ON zq.quiz_id = z.quiz_id JOIN questions q ON q.id = zq.question_id
+                WHERE z.lesson_id IN (%s) AND z.owner_user_id IS NULL AND COALESCE(q.question_type, '') <> 'PASSAGE'
+                GROUP BY z.lesson_id""", lessonIds);
+    }
+
+    private Map<Long, Integer> numberByLesson(String sql, List<Long> lessonIds) {
+        if (lessonIds == null || lessonIds.isEmpty()) return Map.of();
+        Map<Long, Integer> totals = new HashMap<>();
+        jdbcTemplate.query(sql.formatted(String.join(",", Collections.nCopies(lessonIds.size(), "?"))),
+                rs -> { totals.put(rs.getLong("lesson_id"), rs.getInt("total")); }, lessonIds.toArray());
+        return totals;
+    }
+
     /** Bài có flashcard và bài có bài luyện tập do manager tạo trong một khóa học. */
     public record LessonKindIds(Set<Long> flashcardLessonIds, Set<Long> practiceLessonIds) {
     }
@@ -427,6 +442,7 @@ public class LessonRepository {
                                  AND COALESCE(e.quiz_title, '') NOT LIKE 'Bài tập trắc nghiệm: %'
                                  AND COALESCE(e.quiz_title, '') NOT LIKE 'Bài tập trắc nghiệm bài #%') AS has_practice
                 FROM lessons l
+                -- mọi phiên bản: trang học viên cũng dùng, mà học viên có thể đang học phiên bản cũ
                 WHERE l.course_id = ?
                 """, rs -> {
             long lessonId = rs.getLong("lesson_id");
@@ -496,7 +512,7 @@ public class LessonRepository {
         // Suy ra từ progress_percent của học viên đã đăng ký, chỉ tính các bài đang hiển thị với học viên
         try {
             List<Integer> percents = bestEffort("course_registrations", List.of(), () -> jdbcTemplate.queryForList(
-                    "SELECT progress_percent FROM course_registrations WHERE course_id = ? AND progress_percent > 0",
+                    "SELECT progress_percent FROM course_registrations WHERE version_id = course_working_version(?) AND progress_percent > 0",
                     Integer.class, courseId));
             if (!percents.isEmpty()) {
                 List<LessonRow> activeLessons = findByCourse(courseId).stream()
@@ -559,7 +575,7 @@ public class LessonRepository {
             if (lesson.isVisible()) {
                 try {
                     List<Integer> percents = bestEffort("course_registrations", List.of(), () -> jdbcTemplate.queryForList(
-                            "SELECT progress_percent FROM course_registrations WHERE course_id = ? AND progress_percent > 0",
+                            "SELECT progress_percent FROM course_registrations WHERE version_id = course_working_version(?) AND progress_percent > 0",
                             Integer.class, lesson.courseId()));
                     if (!percents.isEmpty()) {
                         List<LessonRow> activeLessons = findByCourse(lesson.courseId()).stream()

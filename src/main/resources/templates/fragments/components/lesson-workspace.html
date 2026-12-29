@@ -1,0 +1,163 @@
+<!-- Các phần lặp lại trên trang quản lý bài học; dùng chung biến của trang (chapter, selectedCourseId, form...). -->
+
+<!-- Nút đổi vị trí chương; cần canMoveUp, canMoveDown -->
+<th:block th:fragment="moveButtons">
+    <th:block th:if="${!contentLocked and (canMoveUp or canMoveDown)}">
+        <form method="post" th:action="@{/manager/lessons/sections/move}">
+            <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+            <input type="hidden" name="sectionName" th:value="${chapter.name}">
+            <input type="hidden" name="direction" value="up">
+            <button type="submit" class="cs-icon" th:disabled="${!canMoveUp}" th:attr="aria-label=|Chuyển ${chapter.name} lên|" title="Chuyển lên"><i class="bi bi-chevron-up" aria-hidden="true"></i></button>
+        </form>
+        <form method="post" th:action="@{/manager/lessons/sections/move}">
+            <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+            <input type="hidden" name="sectionName" th:value="${chapter.name}">
+            <input type="hidden" name="direction" value="down">
+            <button type="submit" class="cs-icon" th:disabled="${!canMoveDown}" th:attr="aria-label=|Chuyển ${chapter.name} xuống|" title="Chuyển xuống"><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+        </form>
+    </th:block>
+</th:block>
+
+<!-- Pop-up gắn bài thi: type = MIDTERM/FINAL, label = 'giữa kỳ'/'cuối kỳ', exams = đề có thể gắn -->
+<div th:fragment="examModal(modalId, type, label, exams)" class="modal fade cs-modal" th:id="${modalId}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" th:action="@{/manager/lessons/exams/assign}">
+            <div class="modal-header">
+                <h2 class="modal-title" th:text="|Thêm bài ${label}|">Thêm bài giữa kỳ</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                <input type="hidden" name="examType" th:value="${type}">
+                <div th:if="${#lists.isEmpty(exams)}" class="cs-note"
+                     th:text="|Chưa có đề ${label} cấp độ ${courseLevel} nào chưa gắn khóa học. Bấm “Tạo đề mới” để tạo.|"></div>
+                <label class="cs-field" th:unless="${#lists.isEmpty(exams)}"><span>Đề thi <b class="text-danger">*</b></span>
+                    <select class="cs-input" name="examId" required>
+                        <option value="" disabled selected th:text="|Chọn đề ${label}|">Chọn đề</option>
+                        <option th:each="exam : ${exams}" th:value="${exam.examId()}"
+                                th:text="|${exam.title()} (${exam.questionCount()} câu hỏi · ${examStatuses.get(exam.statusLabel()) ?: exam.statusLabel()})|">Đề thi</option>
+                    </select>
+                </label>
+            </div>
+            <div class="modal-footer">
+                <a class="cs-btn me-auto" th:href="@{/manager/exams/new(examType=${type}, jlptLevel=${courseLevel})}"><i class="bi bi-plus-lg" aria-hidden="true"></i>Tạo đề mới</a>
+                <button type="button" class="cs-btn" data-bs-dismiss="modal">Hủy</button>
+                <button type="submit" class="cs-btn cs-btn-primary" th:disabled="${#lists.isEmpty(exams)}">Gắn vào khóa học</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Pop-up tạo/sửa tên chương; oldName trống là tạo mới -->
+<div th:fragment="chapterModal(modalId, oldName)" class="modal fade cs-modal" th:id="${modalId}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" th:action="${oldName == null} ? @{/manager/lessons/sections} : @{/manager/lessons/sections/rename}">
+            <div class="modal-header">
+                <h2 class="modal-title" th:text="${oldName == null ? 'Thêm chương' : 'Sửa chương'}">Thêm chương</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                <input type="hidden" name="oldName" th:if="${oldName != null}" th:value="${oldName}">
+                <label class="cs-field"><span>Tên chương <b class="text-danger">*</b></span>
+                    <input class="cs-input" th:name="${oldName == null ? 'sectionName' : 'newName'}" maxlength="150" required
+                           th:value="${oldName}" placeholder="Ví dụ: Chương 3: Du lịch"></label>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="cs-btn" data-bs-dismiss="modal">Hủy</button>
+                <button type="submit" class="cs-btn cs-btn-primary" th:text="${oldName == null ? 'Thêm chương' : 'Lưu'}">Lưu</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Loại bài học, chương và tên bài; đổi loại sẽ mở lại pop-up với form của loại đó. type = loại đang mở -->
+<th:block th:fragment="lessonBasics(type, editing, titleId, sectionId)">
+    <div class="cs-grid is-two">
+        <label class="cs-field"><span>Loại bài học <b class="text-danger">*</b></span>
+            <select class="cs-input" id="lessonTypeSelect" th:attr="data-current=${type}, data-url=@{/manager/lessons(courseId=${selectedCourseId}, modal='new')}" th:disabled="${editing}">
+                <option value="VOCABULARY" th:selected="${type == 'VOCABULARY'}">Từ vựng</option>
+                <option value="KANJI" th:selected="${type == 'KANJI'}">Hán tự</option>
+                <option value="GRAMMAR" th:selected="${type == 'GRAMMAR'}">Ngữ pháp</option>
+                <option value="READING" th:selected="${type == 'READING'}">Đọc hiểu</option>
+                <option value="LISTENING" th:selected="${type == 'LISTENING'}">Nghe hiểu</option>
+                <option value="OTHER" th:selected="${type == 'OTHER'}">Bài học khác</option>
+            </select>
+        </label>
+        <label class="cs-field" th:if="${chapterNames != null and !#lists.isEmpty(chapterNames)}"><span>Chương <b class="text-danger">*</b></span>
+            <select class="lesson-field cs-input" th:id="${sectionId}" name="sectionName" required>
+                <option th:each="chName : ${chapterNames}" th:if="${chName != 'Chưa phân chương'}" th:value="${chName}"
+                        th:text="${chName}" th:selected="${chName == form['sectionName']}">Chương 1</option>
+            </select>
+        </label>
+        <input type="hidden" name="sectionName" th:if="${chapterNames == null or #lists.isEmpty(chapterNames)}" th:value="${form['sectionName']}">
+    </div>
+    <label class="cs-field"><span>Tên bài học <b class="text-danger">*</b></span>
+        <input class="lesson-field" th:id="${titleId}" name="title" type="text" required maxlength="150" th:value="${form['title']}"
+               placeholder="Ví dụ: Đồ dùng trong lớp học"></label>
+</th:block>
+
+    <!-- Một chữ Hán của bài; row = null là thẻ trống để manager-lessons.js nhân bản. compoundOwner do JS ghi khi lưu. -->
+    <div th:fragment="kanjiCard(row)" class="lesson-kanji-card">
+        <div class="lesson-kanji-card-head">
+            <strong class="lesson-kanji-card-title">Chữ Hán</strong>
+            <button type="button" class="lesson-remove-row" aria-label="Xóa chữ này" title="Xóa chữ này"><i class="bi bi-trash" aria-hidden="true"></i></button>
+        </div>
+        <div class="lesson-field-row is-kanji-header">
+            <label class="cs-field"><span>Chữ Hán <b class="text-danger">*</b></span><input class="lesson-field is-japanese lesson-kanji-input js-kanji-character" name="character" type="text" maxlength="1" required th:value="${row?.get('character')}"></label>
+            <label class="cs-field"><span>Âm Hán Việt <b class="text-danger">*</b></span><input class="lesson-field js-kanji-hanviet" name="hanviet" type="text" maxlength="50" required th:value="${row?.get('hanviet')}" placeholder="VD: Hồi"></label>
+            <label class="cs-field"><span>Âm On</span><input class="lesson-field is-japanese js-kanji-on" name="onReading" type="text" th:value="${row?.get('onReading')}" placeholder="VD: カイ"></label>
+            <label class="cs-field"><span>Âm Kun</span><input class="lesson-field is-japanese js-kanji-kun" name="kunReading" type="text" th:value="${row?.get('kunReading')}" placeholder="VD: まわ・る"></label>
+        </div>
+        <div class="lesson-field-row is-kanji-meta">
+            <label class="cs-field"><span>Nghĩa <b class="text-danger">*</b></span><input class="lesson-field js-kanji-meaning" name="kanjiMeaning" type="text" maxlength="200" required th:value="${row?.get('kanjiMeaning')}"></label>
+            <label class="cs-field"><span>Số nét <b class="text-danger">*</b></span><input class="lesson-field js-kanji-strokes" name="strokeCount" type="number" min="1" max="40" required th:value="${row?.get('strokeCount')}"></label>
+            <label class="cs-field"><span>Bộ thủ</span><input class="lesson-field is-japanese js-kanji-radical" name="radical" type="text" maxlength="32" th:value="${row?.get('radical')}"></label>
+        </div>
+        <div class="lesson-card-list">
+            <div class="cs-block-head">
+                <h4>Từ ghép thường gặp</h4>
+                <button type="button" class="cs-btn" data-add-row="compoundRowTemplate"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm từ ghép</button>
+            </div>
+            <div class="lesson-repeat" data-repeat="compounds">
+                <th:block th:each="line : ${row?.get('compounds')}"><th:block th:replace="~{fragments/components/lesson-workspace :: compoundRow(${line})}"></th:block></th:block>
+            </div>
+        </div>
+    </div>
+    <div th:fragment="compoundRow(line)" class="lesson-compound-row">
+        <input type="hidden" name="compoundOwner" value="">
+        <input class="lesson-field is-japanese" name="compoundWord" type="text" th:value="${line?.get('compoundWord')}" aria-label="Từ ghép" placeholder="Từ ghép (VD: 回す)">
+        <input class="lesson-field is-japanese" name="compoundReading" type="text" th:value="${line?.get('compoundReading')}" aria-label="Cách đọc / Furigana" placeholder="Cách đọc (VD: まわす)">
+        <input class="lesson-field" name="compoundMeaning" type="text" th:value="${line?.get('compoundMeaning')}" aria-label="Nghĩa của từ ghép" placeholder="Nghĩa (VD: xoay, vặn)">
+        <button type="button" class="lesson-remove-row" aria-label="Xóa từ ghép" title="Xóa từ ghép"><i class="bi bi-trash" aria-hidden="true"></i></button>
+    </div>
+
+    <!-- Một mẫu ngữ pháp của bài; row = null là thẻ trống. exampleOwner do JS ghi khi lưu. -->
+    <div th:fragment="grammarCard(row)" class="lesson-grammar-card">
+        <div class="lesson-kanji-card-head">
+            <strong class="lesson-grammar-card-title">Ngữ pháp</strong>
+            <button type="button" class="lesson-remove-row" aria-label="Xóa mẫu này" title="Xóa mẫu này"><i class="bi bi-trash" aria-hidden="true"></i></button>
+        </div>
+        <div class="lesson-field-row is-pair">
+            <label class="cs-field"><span>Mẫu câu <b class="text-danger">*</b></span><input class="lesson-field is-japanese js-grammar-pattern" name="pattern" type="text" maxlength="100" required th:value="${row?.get('pattern')}"></label>
+            <label class="cs-field"><span>Ý nghĩa <b class="text-danger">*</b></span><input class="lesson-field js-grammar-meaning" name="meaning" type="text" maxlength="255" required th:value="${row?.get('meaning')}"></label>
+        </div>
+        <label class="cs-field"><span>Cấu trúc kết hợp <b class="text-danger">*</b></span><textarea class="lesson-field is-japanese js-grammar-formation" name="formation" rows="3" maxlength="500" required th:text="${row?.get('formation')}" placeholder="VD:&#10;Vば&#9;Vるほど&#10;Aいければ&#9;Aいほど&#10;Aな/Nなら&#9;Aな/Nほど"></textarea></label>
+        <label class="cs-field"><span>Cách dùng &amp; giải thích (mỗi dòng một ý)</span><textarea class="lesson-field js-grammar-usage" name="description" rows="3" maxlength="1000" th:text="${row?.get('description')}"></textarea></label>
+        <div class="lesson-card-list">
+            <div class="cs-block-head">
+                <h4>Ví dụ</h4>
+                <button type="button" class="cs-btn" data-add-row="exampleRowTemplate"><i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm ví dụ</button>
+            </div>
+            <div class="lesson-repeat" data-repeat="examples">
+                <th:block th:each="line : ${row?.get('examples')}"><th:block th:replace="~{fragments/components/lesson-workspace :: exampleRow(${line})}"></th:block></th:block>
+                <th:block th:if="${#lists.isEmpty(row?.get('examples'))}"><th:block th:replace="~{fragments/components/lesson-workspace :: exampleRow(null)}"></th:block></th:block>
+            </div>
+        </div>
+    </div>
+    <div th:fragment="exampleRow(line)" class="lesson-example-row">
+        <input type="hidden" name="exampleOwner" value="">
+        <input class="lesson-field is-japanese" name="exampleJp" type="text" th:value="${line?.get('exampleJp')}" aria-label="Ví dụ (Nhật)" placeholder="Ví dụ (Nhật)">
+        <input class="lesson-field" name="exampleVi" type="text" th:value="${line?.get('exampleVi')}" aria-label="Ví dụ (Việt)" placeholder="Ví dụ (Việt)">
+        <button type="button" class="lesson-remove-row" aria-label="Xóa ví dụ" title="Xóa ví dụ"><i class="bi bi-trash" aria-hidden="true"></i></button>
+    </div>

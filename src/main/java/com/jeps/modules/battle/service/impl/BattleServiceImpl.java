@@ -436,7 +436,7 @@ public class BattleServiceImpl implements BattleService {
         }
         matchPlayerRepository.saveAll(matchPlayers);
         if ("TEAM".equals(saved.getBattleMode())) assignTeams(saved,players);
-        OffsetDateTime startedAt=now();
+        OffsetDateTime startedAt=now().plus(java.time.Duration.ofMillis(BattleRoundState.PVP_COUNTDOWN_MS));
         BattleRoundState.initialize(saved);
         saved.setMatchStatus(BattleStatus.Match.IN_PROGRESS);
         saved.setStartedAt(startedAt);
@@ -827,7 +827,8 @@ public class BattleServiceImpl implements BattleService {
             opponentHealth=opponentUserId==null?null:healthByUser.get(opponentUserId);
         }
         boolean knockedOut=!aiMatch && healthByUser.values().stream().anyMatch(health->health<=0);
-        if(!knockedOut && isKnockoutOnly(match)
+        // AI matches get their next batch in finalizeIfRequired, which also assigns it to the AI
+        if(!aiMatch && !knockedOut && isKnockoutOnly(match)
                 && currentQuestionIndexForPlayer(match,userId,questions,currentMatchAnswers)
                 >=playerQuestions.size()) {
             List<BattleQuestion> addedQuestions=appendRandomQuestionBatch(
@@ -1852,7 +1853,7 @@ public class BattleServiceImpl implements BattleService {
                         .matchId(match.getMatchId()).battleQuestionId(id).questionId(source.getId())
                         .legacyQuestionId(source.getId())
                         .questionOrder(index+1).questionType(source.getQuestionType())
-                        .promptSnapshot(Map.of("content",source.getContent()))
+                        .promptSnapshot(BattleQuestionSelector.promptSnapshot(source))
                         .optionsSnapshot(options.options())
                         .correctAnswerSnapshot(Map.of("label",options.correctLabel()))
                         .explanationSnapshot(objectMapper.valueToTree(source.getExplanation()))

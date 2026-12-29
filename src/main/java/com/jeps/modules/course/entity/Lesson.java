@@ -58,6 +58,10 @@ public class Lesson extends BaseEntity {
     @Column(name = "exam_id")
     private Long examId;
 
+    /** Phiên bản khóa học chứa bài này; trigger trong database tự gán khi thêm bài. */
+    @Column(name = "version_id", insertable = false, updatable = false)
+    private Long versionId;
+
     public Boolean getIsFreePreview() {
         return Boolean.TRUE.equals(this.isFreePreview);
     }

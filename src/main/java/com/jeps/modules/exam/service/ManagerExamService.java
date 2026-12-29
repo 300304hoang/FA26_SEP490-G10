@@ -28,6 +28,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import org.hibernate.Session;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.jeps.modules.manager.courses.service.CourseContentGuard;
 import com.jeps.modules.manager.courses.service.CourseService;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
@@ -62,6 +63,13 @@ public class ManagerExamService {
 
     @Autowired
     private CourseService courseService;
+
+    private CourseContentGuard guard;
+
+    @Autowired(required = false)
+    public void setContentGuard(CourseContentGuard guard) {
+        this.guard = guard;
+    }
 
     private final EntityManager entityManager;
 
@@ -143,6 +151,7 @@ public class ManagerExamService {
         validateDomainValues(form);
         validateSectionCounts(form);
         Exam exam = findById(examId);
+        requireUnlocked(examId);
         if (ExamStatusEnum.isPublished(exam.getStatus())) {
             throw new IllegalArgumentException(lockedEditMessage(exam.getStatus()));
         }
@@ -192,27 +201,9 @@ public class ManagerExamService {
         return examRepository.save(exam);
     }
 
-    private List<Long> affectedCourses(List<Exam> exams, String status) {
-        if (ExamStatusEnum.isPublished(status)) return List.of();
-        Set<Long> ids = new LinkedHashSet<>();
-        for (Exam exam : exams) {
-            if (status.equals(exam.getStatus())) continue;
-            if (exam.getCourseId() != null) ids.add(exam.getCourseId());
-            if (isCourseExamType(exam.getExamType())) ids.addAll(courseService.linkedCourseIds(exam.getExamId()));
-        }
-        return List.copyOf(ids);
-    }
-
-    @Transactional(readOnly = true)
-    public List<String> maintenanceCourses(List<Long> ids, String status) {
-        return affectedCourses(examRepository.findAllById(ids), status).stream()
-                .map(courseService::findCourse).flatMap(java.util.Optional::stream)
-                .filter(c -> CourseService.isPublicStatus(c.status())).map(c -> c.title() + " (#" + c.id() + ")").toList();
-    }
-
     @Transactional
     @CacheEvict(value = {"courses", "courseDetails", "lessons", "exams"}, allEntries = true)
-    public int bulkUpdateStatus(List<Long> ids, String newStatus, boolean confirmMaintenance) {
+    public int bulkUpdateStatus(List<Long> ids, String newStatus) {
         if (ids == null || ids.isEmpty()) {
             throw new IllegalArgumentException("Vui lòng chọn ít nhất một đề thi.");
         }
@@ -223,8 +214,10 @@ public class ManagerExamService {
         if (exams.size() != ids.size()) {
             throw new IllegalArgumentException("Một số đề thi không tồn tại.");
         }
-        List<Long> affected = affectedCourses(exams, newStatus);
-        if (!affected.isEmpty()) courseService.prepareExamChange(affected, confirmMaintenance);
+        // Kiểm tra cả lô trước lần ghi đầu tiên.
+        for (Exam exam : exams) {
+            if (!newStatus.equals(exam.getStatus())) requireUnlocked(exam.getExamId());
+        }
         List<Exam> updated = new ArrayList<>();
         for (Exam exam : exams) {
             if (newStatus.equals(exam.getStatus())) continue;
@@ -376,8 +369,18 @@ public class ManagerExamService {
         addQuestionsToExam(editableContent(examId), form, null);
     }
 
+    /** Đề thuộc phiên bản khóa học đã xuất bản (kể cả phiên bản cũ mà học viên còn học). */
+    public boolean isLocked(long examId) {
+        return guard != null && guard.isExamLocked(examId);
+    }
+
+    private void requireUnlocked(long examId) {
+        if (guard != null) guard.requireExamEditable(examId);
+    }
+
     private Exam editableContent(long examId) {
         Exam exam = findById(examId);
+        requireUnlocked(examId);
         if (ExamStatusEnum.isPublished(exam.getStatus())) {
             throw new IllegalArgumentException("Đề thi đang PUBLISHED nên không thể thay đổi câu hỏi. Hãy chuyển đề về DRAFT trước.");
         }
@@ -1032,6 +1035,7 @@ public class ManagerExamService {
         if (!examQuestionRepository.existsById(eqId)) {
             throw new IllegalArgumentException("Câu hỏi này không nằm trong đề thi.");
         }
+        requireUnlocked(examId);
         String status = findById(examId).getStatus();
         if (ExamStatusEnum.isPublished(status)) {
             throw new IllegalArgumentException("Không thể gỡ câu hỏi khỏi đề thi đang " + status + ". Hãy chuyển đề về DRAFT trước.");

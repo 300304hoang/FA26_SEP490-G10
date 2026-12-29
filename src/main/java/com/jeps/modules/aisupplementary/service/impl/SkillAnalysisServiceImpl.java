@@ -40,6 +40,9 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
     @Autowired(required = false)
     private QuizResultRepository exerciseResultRepository;
 
+    @Autowired(required = false)
+    private com.jeps.modules.course.repository.CourseRegistrationRepository courseRegistrationRepository;
+
     /**
      * Constructor rút gọn cho unit test: dùng bộ chấm điểm mặc định, không truy vấn repository.
      */
@@ -359,7 +362,8 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
 
             if (courseId != null && lessonRepository != null) {
                 try {
-                    List<Lesson> lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
+                    List<Lesson> lessons = com.jeps.modules.course.service.LearnerCourseVersion.lessons(
+                            lessonRepository, courseRegistrationRepository, userId, courseId);
                     if (lessons != null) {
                         for (Lesson l : lessons) {
                             if (l.isExam() && l.getExamId() != null) {

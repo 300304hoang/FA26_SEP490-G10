@@ -1,6 +1,8 @@
 package com.jeps.modules.manager.courses.controller;
 
 import com.jeps.modules.manager.courses.dto.CourseOption;
+import com.jeps.modules.manager.courses.dto.CourseVersionState.CourseVersionRow;
+import com.jeps.modules.manager.courses.dto.CourseVersionState;
 import com.jeps.modules.manager.courses.service.CourseService;
 import com.jeps.modules.manager.courses.service.CourseImageStorageService;
 import com.jeps.modules.course.service.CoursePriceCalculator;
@@ -10,8 +12,6 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.TransactionException;
 import org.springframework.ui.Model;
-import com.jeps.modules.manager.courses.repository.CourseExamRepository.CourseExam;
-import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,6 +36,7 @@ import java.util.Set;
 public class ManagerCourseController {
 
     private static final Logger log = LoggerFactory.getLogger(ManagerCourseController.class);
+
     private final CourseService courseService;
     private final CourseImageStorageService courseImageStorageService;
     private final CoursePriceCalculator priceCalculator;
@@ -59,10 +60,11 @@ public class ManagerCourseController {
     public String courses(Model model) {
         List<Map<String, Object>> courses;
         try {
+            Map<Long, CourseVersionState> versions = courseService.findVersionStates();
             // ID tăng dần theo lúc tạo nên ID lớn nhất là khóa mới nhất.
             courses = courseService.findCourses().stream()
                     .sorted(Comparator.comparingLong(CourseOption::id).reversed())
-                    .map(this::toCourseView).toList();
+                    .map(row -> toCourseView(row, versions == null ? null : versions.get(row.id()))).toList();
         } catch (DataAccessException | TransactionException exception) {
             courses = List.of();
             model.addAttribute("courseError", "Không kết nối được Supabase. Kiểm tra file .env và thông tin Session Pooler rồi tải lại.");
@@ -71,25 +73,13 @@ public class ManagerCourseController {
         model.addAttribute("courseCount", courses.size());
         model.addAttribute("courseForm", model.containsAttribute("courseForm") ? model.getAttribute("courseForm") : null);
         if (model.getAttribute("courseForm") instanceof Map<?, ?> form) {
-            String level = String.valueOf(form.get("level"));
             String id = String.valueOf(form.get("id"));
             if (!id.isBlank()) {
-                courseService.findCourse(Long.parseLong(id)).filter(c -> CourseService.isPublicStatus(c.status()))
-                        .ifPresent(c -> model.addAttribute("maintenanceTitle", c.title()));
-            }
-            for (String type : List.of("MIDTERM", "FINAL")) {
-                boolean linked = !id.isBlank() && courseService.hasExam(Long.parseLong(id), type);
-                model.addAttribute("linked" + type, linked);
-                model.addAttribute("available" + type, linked ? List.of() : courseService.findAvailableExams(level, type));
+                courseService.findVersionState(Long.parseLong(id))
+                        .ifPresent(state -> model.addAttribute("courseVersionState", state));
             }
         }
         return "pages/manager/course/manager-courses";
-    }
-
-    @GetMapping("/available-exams")
-    @ResponseBody
-    public List<CourseExam> availableExams(@RequestParam String level, @RequestParam String type) {
-        return courseService.findAvailableExams(level, type);
     }
 
     /**
@@ -129,6 +119,9 @@ public class ManagerCourseController {
             form.put("objectives", getCourseValue(course, "objectives"));
             form.put("prerequisites", getCourseValue(course, "prerequisites"));
             form.put("targetAudience", getCourseValue(course, "target_audience"));
+            // Khóa đã xuất bản có bản nháp: form sửa thông tin của bản nháp, chưa hiện với học viên.
+            courseService.findVersionState(courseId).filter(CourseVersionState::hasPendingUpdate)
+                    .ifPresent(state -> putDraftInfo(form, state.draft()));
             model.addAttribute("courseForm", form);
             return courses(model);
         }).orElseGet(() -> {
@@ -147,17 +140,13 @@ public class ManagerCourseController {
             model.addAttribute("courseId", courseId);
             String currentStatus = normalizedCourseStatus(String.valueOf(getCourseValue(course, "status")))
                     .toUpperCase(Locale.ROOT);
-            String nextStatus = switch (currentStatus) {
-                case "PUBLISHED" -> "ARCHIVED";
-                case "ARCHIVED" -> "DRAFT";
-                default -> "PUBLISHED";
-            };
+            String nextStatus = "PUBLISHED".equals(currentStatus) ? "ARCHIVED" : "PUBLISHED";
+            model.addAttribute("courseVersionState", courseService.findVersionState(courseId).orElse(null));
+            model.addAttribute("courseVersions", courseService.findVersions(courseId));
+            model.addAttribute("coursePriceHistory", courseService.findPriceHistory(courseId));
             model.addAttribute("courseNextStatus", nextStatus);
-            model.addAttribute("courseNextStatusLabel", switch (nextStatus) {
-                case "ARCHIVED" -> "Archived";
-                case "DRAFT" -> "Unpublished";
-                default -> "Published";
-            });
+            model.addAttribute("courseNextStatusLabel", "ARCHIVED".equals(nextStatus) ? "Ngừng bán"
+                    : "ARCHIVED".equals(currentStatus) ? "Mở bán lại" : "Xuất bản khóa học");
             model.addAttribute("courseFields", toCourseDetailFields(course));
             Object thumbnail = getCourseValue(course, "thumbnail_url");
             String thumbnailUrl = thumbnail == null ? null : thumbnail.toString().trim();
@@ -218,12 +207,10 @@ public class ManagerCourseController {
 
     /**
      * Cập nhật khóa học: kiểm tra dữ liệu form, lưu ảnh mới nếu có rồi cập nhật thông tin.
+     * Đề thi giữa kỳ, cuối kỳ được chọn trong trang Bài học, không nhận từ form này.
      */
     @PostMapping("/{courseId}")
-    public String updateCourse(@RequestParam(required = false) Long finalExamId,
-                               @RequestParam(defaultValue = "false") boolean confirmMaintenance,
-                               @RequestParam(required = false) Long midtermExamId,
-                               @PathVariable long courseId, @RequestParam(required = false) String name,
+    public String updateCourse(@PathVariable long courseId, @RequestParam(required = false) String name,
                                @RequestParam(required = false) String level,
                                @RequestParam(required = false) String price, @RequestParam(required = false) String discountPrice,
                                @RequestParam(required = false) String shortDescription, @RequestParam(required = false) String description,
@@ -240,14 +227,10 @@ public class ManagerCourseController {
                 courseFormValues(String.valueOf(courseId), name, existingCourseCode(courseId), level, price, discountPrice,
                         shortDescription, description, objectives, prerequisites, targetAudience, thumbnailUrl, imageMode));
         try {
-            if (!confirmMaintenance && (finalExamId != null || midtermExamId != null)
-                    && courseService.findCourse(courseId).filter(c -> CourseService.isPublicStatus(c.status())).isPresent()) {
-                throw new IllegalArgumentException("Vui lòng xác nhận chuyển khóa học về bản nháp và thông báo bảo trì.");
-            }
             String savedThumbnail = resolveThumbnailUrl(thumbnailUrl, imageFile);
             courseService.updateCourse(courseId, clean(name), validLevel(level), validPrice(price), parseOptionalPrice(discountPrice),
                     cleanOptional(shortDescription), cleanOptional(description), savedThumbnail, cleanOptional(objectives),
-                    cleanOptional(prerequisites), cleanOptional(targetAudience), finalExamId, midtermExamId, confirmMaintenance);
+                    cleanOptional(prerequisites), cleanOptional(targetAudience), null, null);
             redirectAttributes.addFlashAttribute("courseSuccess", "Đã cập nhật khóa học.");
         } catch (IllegalArgumentException exception) {
             errors.put("imageFile", exception.getMessage());
@@ -283,6 +266,72 @@ public class ManagerCourseController {
             redirectAttributes.addFlashAttribute("courseError", "Không thể chuyển trạng thái khóa học. Kiểm tra log ứng dụng để biết chi tiết.");
         }
         return "redirect:/manager/courses/" + courseId + "/view";
+    }
+
+    /** Tạo phiên bản nháp để cập nhật nội dung của khóa học đã xuất bản. */
+    @PostMapping("/{courseId}/versions")
+    public String createVersion(@PathVariable long courseId, @RequestParam(required = false) String from,
+                                RedirectAttributes redirectAttributes) {
+        return changeVersion(courseId, from, redirectAttributes, () -> {
+            List<String> hidden = courseService.createVersion(courseId);
+            return "Đã tạo bản Draft. Khóa học vẫn bán phiên bản hiện tại cho đến khi bạn xuất bản bản mới."
+                    + (hidden.isEmpty() ? "" : " Các bài trước đây bị ẩn nay nằm trong bản Draft: "
+                    + CourseService.shortList(hidden) + ". Hãy soạn tiếp hoặc xóa nếu không dùng.");
+        });
+    }
+
+    /** Xuất bản bản nháp ngay; hệ thống tự tóm tắt thay đổi và báo cho học viên đang học bản cũ. */
+    @PostMapping("/{courseId}/versions/publish")
+    public String publishVersion(@PathVariable long courseId, @RequestParam(required = false) String from,
+                                 RedirectAttributes redirectAttributes) {
+        return changeVersion(courseId, from, redirectAttributes, () -> {
+            String summary = courseService.publishVersion(courseId);
+            return "Đã xuất bản. Người đăng ký mới sẽ học phiên bản này." + (summary == null ? "" : " Tóm tắt thay đổi: " + summary);
+        });
+    }
+
+    /** Hủy phiên bản nháp của khóa học đã xuất bản. */
+    @PostMapping("/{courseId}/versions/discard")
+    public String discardVersion(@PathVariable long courseId, @RequestParam(required = false) String from,
+                                 RedirectAttributes redirectAttributes) {
+        return changeVersion(courseId, from, redirectAttributes, () -> courseService.discardVersion(courseId),
+                "Đã hủy bản Draft.");
+    }
+
+    private String changeVersion(long courseId, String from, RedirectAttributes redirectAttributes,
+                                 Runnable action, String success) {
+        return changeVersion(courseId, from, redirectAttributes, () -> {
+            action.run();
+            return success;
+        });
+    }
+
+    /** action trả về thông báo thành công. */
+    private String changeVersion(long courseId, String from, RedirectAttributes redirectAttributes,
+                                 java.util.function.Supplier<String> action) {
+        // Trang Bài học và trang chi tiết khóa học đọc thông báo từ hai tên thuộc tính khác nhau.
+        boolean fromLessons = "lessons".equals(from);
+        String successKey = fromLessons ? "lessonSuccess" : "courseSuccess";
+        String errorKey = fromLessons ? "lessonError" : "courseError";
+        try {
+            redirectAttributes.addFlashAttribute(successKey, action.get());
+        } catch (IllegalArgumentException exception) {
+            redirectAttributes.addFlashAttribute(errorKey, exception.getMessage());
+        } catch (DataAccessException exception) {
+            log.error("Could not change version of course {}", courseId, exception);
+            redirectAttributes.addFlashAttribute(errorKey, "Không thể thực hiện thao tác với phiên bản khóa học. Vui lòng thử lại.");
+        }
+        return fromLessons ? "redirect:/manager/lessons?courseId=" + courseId
+                : "redirect:/manager/courses/" + courseId + "/view";
+    }
+
+    private static void putDraftInfo(Map<String, Object> form, CourseVersionRow draft) {
+        form.put("name", draft.title());
+        form.put("shortDescription", draft.shortDescription());
+        form.put("description", draft.fullDescription());
+        form.put("objectives", draft.objectives());
+        form.put("prerequisites", draft.prerequisites());
+        form.put("targetAudience", draft.targetAudience());
     }
 
     /**
@@ -447,7 +496,7 @@ public class ManagerCourseController {
     /**
      * Chuyển một khóa học thành dữ liệu hiển thị ở trang danh sách (giá cuối, thời lượng, trạng thái...).
      */
-    private Map<String, Object> toCourseView(CourseOption row) {
+    private Map<String, Object> toCourseView(CourseOption row, CourseVersionState version) {
         Map<String, Object> course = new LinkedHashMap<>();
         course.put("id", row.id()); course.put("name", row.title()); course.put("code", row.code()); course.put("level", row.level());
         course.put("description", row.shortDescription()); course.put("thumbnailUrl", row.thumbnailUrl());
@@ -463,6 +512,7 @@ public class ManagerCourseController {
         course.put("featured", row.featured()); course.put("status", row.status());
         course.put("statusLabel", courseStatusLabel(row.status()));
         course.put("statusFilterValue", normalizedCourseStatus(row.status()));
+        course.put("version", version);
         course.put("lessonCount", row.lessonCount()); course.put("createdAt", "-");
         return course;
     }

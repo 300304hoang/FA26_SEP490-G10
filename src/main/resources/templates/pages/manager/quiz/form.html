@@ -8,6 +8,9 @@
         <a class="btn btn-outline-secondary" th:href="@{/manager/quizzes}">Quay lại</a>
     </div>
     <div class="alert alert-danger" th:if="${quizError}" th:text="${quizError}"></div>
+    <div class="alert alert-secondary" role="status" th:if="${contentLocked == true}">
+        <i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Quiz thuộc phiên bản khóa học đã xuất bản nên không thể sửa. Hãy tạo phiên bản mới của khóa học để chỉnh sửa.
+    </div>
 
     <!-- Thông tin câu hỏi đã gắn (chỉ khi sửa) -->
     <div th:if="${isEdit}" class="kotoba-card p-3 mb-3">
@@ -19,7 +22,7 @@
         </div>
     </div>
 
-    <form th:if="${published}" method="post" th:action="@{/manager/quizzes/bulk-status}"
+    <form th:if="${published == true and contentLocked != true}" method="post" th:action="@{/manager/quizzes/bulk-status}"
           class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2">
         <span>Quiz đã xuất bản. Chuyển về bản nháp trước khi sửa.</span>
         <input type="hidden" name="ids" th:value="${quizForm.id}">
@@ -29,7 +32,7 @@
 
     <form class="kotoba-card p-4" method="post" th:object="${quizForm}"
           th:action="${isEdit ? '/manager/quizzes/' + quizForm.id : '/manager/quizzes'}">
-        <fieldset class="row g-3" th:disabled="${published}">
+        <fieldset class="row g-3" th:disabled="${published == true or contentLocked == true}">
             <div class="col-12">
                 <label class="form-label">Tên quiz <span class="text-danger">*</span></label>
                 <input class="form-control" th:field="*{title}" required>
@@ -60,7 +63,7 @@
         </fieldset>
         <div class="mt-4 d-flex justify-content-end gap-2">
             <a class="btn btn-outline-secondary" th:href="@{/manager/quizzes}">Huỷ</a>
-            <button th:unless="${published}" class="btn btn-primary" type="submit">Lưu quiz</button>
+            <button th:unless="${published == true or contentLocked == true}" class="btn btn-primary" type="submit">Lưu quiz</button>
         </div>
     </form>
 </div>

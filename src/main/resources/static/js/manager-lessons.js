@@ -242,7 +242,6 @@
         var filterForm = document.getElementById('lessonFilterForm');
         var chapterFilter = document.getElementById('lessonChapterFilter');
         var skillFilter = document.getElementById('lessonSkillFilter');
-        var statusFilter = document.getElementById('lessonStatusFilter');
         var freeFilter = document.getElementById('lessonFreeFilter');
         var resetButton = document.getElementById('lessonFilterReset');
         var emptyResetButton = document.getElementById('lessonEmptyResetBtn');
@@ -271,11 +270,10 @@
             var query = normalizeText(searchInput ? searchInput.value : '');
             var selectedChapter = chapterFilter ? chapterFilter.value.trim() : '';
             var selectedSkill = skillFilter ? skillFilter.value.trim().toUpperCase() : '';
-            var selectedStatus = statusFilter ? statusFilter.value.trim().toUpperCase() : '';
             var selectedFree = freeFilter ? freeFilter.value.trim().toUpperCase() : '';
 
             var isFiltering = query.length > 0 || selectedChapter.length > 0 ||
-                              selectedSkill.length > 0 || selectedStatus.length > 0 ||
+                              selectedSkill.length > 0 ||
                               selectedFree.length > 0;
 
             var matchingCount = 0;
@@ -286,7 +284,6 @@
                 var desc = normalizeText(card.getAttribute('data-description') || '');
                 var cardChapter = (card.getAttribute('data-chapter') || '').trim();
                 var cardSkill = (card.getAttribute('data-skill') || '').trim().toUpperCase();
-                var cardStatus = (card.getAttribute('data-status') || '').trim().toUpperCase();
                 var cardFree = (card.getAttribute('data-free') || 'false').trim().toLowerCase();
                 var isFlashcard = card.getAttribute('data-is-flashcard') === 'true';
                 var isPractice = card.getAttribute('data-is-practice') === 'true';
@@ -320,13 +317,7 @@
                     }
                 }
 
-                // 4. Status filter
-                var matchesStatus = true;
-                if (selectedStatus.length > 0) {
-                    matchesStatus = cardStatus === selectedStatus;
-                }
-
-                // 5. Free preview filter
+                // 4. Free preview filter
                 var matchesFree = true;
                 if (selectedFree.length > 0) {
                     if (selectedFree === 'FREE') {
@@ -336,7 +327,7 @@
                     }
                 }
 
-                var isVisible = matchesText && matchesChapter && matchesSkill && matchesStatus && matchesFree;
+                var isVisible = matchesText && matchesChapter && matchesSkill && matchesFree;
 
                 if (isVisible) {
                     card.style.display = '';
@@ -346,7 +337,7 @@
                 }
 
                 // If filtering is active, disable drag to avoid broken order saves
-                card.setAttribute('draggable', isFiltering ? 'false' : 'true');
+                card.setAttribute('draggable', isFiltering || card.dataset.locked === 'true' ? 'false' : 'true');
             });
 
             // Update column headers & badges
@@ -361,7 +352,7 @@
                 if (countBadge) {
                     countBadge.textContent = String(visibleInCol);
                 }
-                var colLessonsContainer = skillCard.querySelector('.manager-skill-lessons');
+                var colLessonsContainer = skillCard.matches('.manager-skill-lessons') ? skillCard : skillCard.querySelector('.manager-skill-lessons');
                 if (colLessonsContainer) {
                     if (isFiltering) {
                         colLessonsContainer.classList.add('is-filtered');
@@ -431,6 +422,7 @@
                 } else {
                     statCard.classList.remove('is-active-filter');
                 }
+                statCard.setAttribute('aria-pressed', String(statCard.classList.contains('is-active-filter')));
             });
 
             // Update URL query params without reloading
@@ -439,7 +431,6 @@
                 if (query) url.searchParams.set('search', searchInput.value.trim()); else url.searchParams.delete('search');
                 if (selectedChapter) url.searchParams.set('filterChapter', selectedChapter); else url.searchParams.delete('filterChapter');
                 if (selectedSkill) url.searchParams.set('filterSkill', selectedSkill); else url.searchParams.delete('filterSkill');
-                if (selectedStatus) url.searchParams.set('filterStatus', selectedStatus); else url.searchParams.delete('filterStatus');
                 if (selectedFree) url.searchParams.set('filterFree', selectedFree); else url.searchParams.delete('filterFree');
                 window.history.replaceState({}, '', url.toString());
             } catch (e) {}
@@ -457,7 +448,6 @@
             if (searchInput) searchInput.value = '';
             if (chapterFilter) chapterFilter.value = '';
             if (skillFilter) skillFilter.value = '';
-            if (statusFilter) statusFilter.value = '';
             if (freeFilter) freeFilter.value = '';
             applyFilter();
         }
@@ -481,20 +471,6 @@
                 var targetSkill = statCard.getAttribute('data-stat-skill') || '';
                 if (skillFilter) {
                     skillFilter.value = targetSkill;
-                    applyFilter();
-                }
-            });
-        });
-
-        document.querySelectorAll('.js-stat-pill').forEach(function (statPill) {
-            statPill.addEventListener('click', function () {
-                var targetSkill = statPill.getAttribute('data-stat-skill');
-                var targetFree = statPill.getAttribute('data-stat-free');
-                if (targetSkill && skillFilter) {
-                    skillFilter.value = targetSkill;
-                    applyFilter();
-                } else if (targetFree && freeFilter) {
-                    freeFilter.value = targetFree;
                     applyFilter();
                 }
             });
@@ -606,7 +582,7 @@
             return;
         }
         if (cards.length >= 20) {
-            window.alert('Một bài Hán tự tối đa 20 chữ.');
+            window.jepsDialog.notice('Một bài Hán tự tối đa 20 chữ.');
             return;
         }
         item.classList.add('is-loading');
@@ -722,7 +698,7 @@
             return;
         }
         if (cards.length >= MAX_GRAMMAR_PER_LESSON) {
-            window.alert('Một bài Ngữ pháp tối đa ' + MAX_GRAMMAR_PER_LESSON + ' mẫu.');
+            window.jepsDialog.notice('Một bài Ngữ pháp tối đa ' + MAX_GRAMMAR_PER_LESSON + ' mẫu.');
             return;
         }
         item.classList.add('is-loading');
@@ -829,7 +805,8 @@
 
     function initializeReadingRichEditor() {
         var editor = document.querySelector('[data-rich-editor]');
-        var valueField = document.querySelector('[data-rich-value]');
+        // Nút “Tô sáng” cũng có data-rich-value nên phải chỉ rõ textarea.
+        var valueField = document.querySelector('textarea[data-rich-value]');
         if (editor && valueField) {
             if (!editor.innerHTML.trim() && valueField.value) {
                 editor.innerHTML = sanitizeRichHtml(valueField.value);
@@ -1087,11 +1064,11 @@
             var target = repeatKey ? addScope.querySelector('[data-repeat="' + repeatKey + '"]') : null;
             if (template && target) {
                 if (repeatKey === 'kanjis' && kanjiCardsOf(target).length >= 20) {
-                    window.alert('Một bài Hán tự tối đa 20 chữ.');
+                    window.jepsDialog.notice('Một bài Hán tự tối đa 20 chữ.');
                     return;
                 }
                 if (repeatKey === 'grammars' && grammarCardsOf(target).length >= MAX_GRAMMAR_PER_LESSON) {
-                    window.alert('Một bài Ngữ pháp tối đa ' + MAX_GRAMMAR_PER_LESSON + ' mẫu.');
+                    window.jepsDialog.notice('Một bài Ngữ pháp tối đa ' + MAX_GRAMMAR_PER_LESSON + ' mẫu.');
                     return;
                 }
                 var clone = template.content.cloneNode(true);
@@ -1160,18 +1137,79 @@
         }
     }
 
-    var deleteForm = document.querySelector('[data-confirm-delete]');
-    if (deleteForm) {
-        deleteForm.addEventListener('submit', function (event) {
-            var submitBtn = deleteForm.querySelector('button[type="submit"]');
-            if (submitBtn && submitBtn.disabled) {
-                event.preventDefault();
+    /* ----------------------------------------------- loại bài học, đáp án đúng, số dòng */
+    // Đáp án đúng gửi bằng ô select "correct"; các nút chữ cái cạnh đáp án chỉ đổi giá trị ô đó.
+    var editor = document.querySelector('[data-lesson-editor]');
+    if (editor) {
+        editor.classList.add('cs-has-marks');
+        editor.addEventListener('click', function (event) {
+            var mark = event.target.closest('[data-correct-mark]');
+            if (!mark) return;
+            var question = mark.closest('.lesson-question, .listening-question-card');
+            var select = question.querySelector('select[name="correct"]');
+            question.querySelectorAll('[data-correct-mark]').forEach(function (other) {
+                other.setAttribute('aria-checked', String(other === mark));
+            });
+            select.value = mark.dataset.correctMark;
+            select.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    }
+
+    document.querySelectorAll('[data-count-of]').forEach(function (label) {
+        var list = document.querySelector('[data-repeat="' + label.dataset.countOf + '"]');
+        if (!list) return;
+        var show = function () { label.textContent = '(' + list.children.length + ' ' + label.dataset.unit + ')'; };
+        new MutationObserver(show).observe(list, { childList: true });
+        show();
+    });
+
+    // Đổi loại bài học: mở lại pop-up với form của loại mới, giữ tên bài, chương và lựa chọn học thử.
+    var typeSelect = document.getElementById('lessonTypeSelect');
+    var KEEP_KEY = 'jeps.newLesson';
+    if (typeSelect && editor) {
+        try {
+            var kept = JSON.parse(sessionStorage.getItem(KEEP_KEY) || 'null');
+            sessionStorage.removeItem(KEEP_KEY);
+            if (kept && !typeSelect.disabled) {
+                if (!editor.elements.title.value) editor.elements.title.value = kept.title;
+                if (kept.free) editor.elements.freePreview.checked = true;
+            }
+        } catch (e) {}
+
+        var hasTypedContent = function () {
+            var shared = ['title', 'sectionName', 'courseId', 'skillType', 'entryId', 'durationMinutes', 'partOfSpeech',
+                'correct', 'questionAudioMode', 'freePreview', 'saveToLibrary', '_csrf', 'passage', 'content'];
+            return Array.from(editor.elements).some(function (field) {
+                return field.name && shared.indexOf(field.name) < 0 && field.value.trim() !== '';
+            }) || Array.from(editor.querySelectorAll('[data-rich-editor]')).some(function (rich) {
+                return rich.textContent.trim() !== '';
+            });
+        };
+        var openType = function () {
+            try {
+                sessionStorage.setItem(KEEP_KEY, JSON.stringify({
+                    title: editor.elements.title.value, free: editor.elements.freePreview.checked
+                }));
+            } catch (e) {}
+            var url = new URL(typeSelect.dataset.url, window.location.origin);
+            url.searchParams.set('skill', typeSelect.dataset.next);
+            if (editor.elements.sectionName) url.searchParams.set('sectionName', editor.elements.sectionName.value);
+            editor.dispatchEvent(new Event('lesson:leave'));
+            window.location.href = url.toString();
+        };
+        typeSelect.addEventListener('change', function (event) {
+            event.stopPropagation();
+            typeSelect.dataset.next = typeSelect.value;
+            if (!hasTypedContent()) {
+                openType();
                 return;
             }
-            var confirmed = window.confirm('Xoá bài học này khỏi kỹ năng? Các bài còn lại sẽ được đánh số lại.');
-            if (!confirmed) {
-                event.preventDefault();
-            }
+            typeSelect.value = typeSelect.dataset.current;
+            window.jepsDialog.confirm({
+                title: 'Đổi loại bài học?',
+                message: 'Tên bài và chương được giữ lại, nội dung đã nhập của loại hiện tại sẽ bị bỏ.',
+                ok: 'Đổi loại', tone: 'danger'
+            }, openType);
         });
     }
 
@@ -1423,8 +1461,11 @@
         editorForm.setAttribute('novalidate', 'novalidate');
 
         var dirty = false;
-        editorForm.addEventListener('input', function () {
-            dirty = true;
+        editorForm.addEventListener('input', function (event) {
+            if (event.target.id !== 'lessonTypeSelect') dirty = true;
+        });
+        editorForm.addEventListener('lesson:leave', function () {
+            dirty = false;
         });
 
         var serverAlert = editorForm.querySelector('.lesson-modal-alert');
@@ -1465,8 +1506,8 @@
 
             // Đồng bộ nội dung rich editor trước khi kiểm tra
             editorForm.querySelectorAll('[data-rich-editor]').forEach(function (ed) {
-                var vf = editorForm.querySelector('[data-rich-value]') || (ed.parentElement ? ed.parentElement.querySelector('[data-rich-value]') : null);
-                if (vf) vf.value = ed.innerHTML;
+                var vf = editorForm.querySelector('textarea[data-rich-value]');
+                if (vf) vf.value = sanitizeRichHtml(ed.innerHTML);
             });
 
             // 1. Validate Tiêu đề bài học (bắt buộc, tối đa 150 ký tự)
@@ -1490,7 +1531,7 @@
             }
 
             // 4. Validate Nội dung bài học khác (tối đa 50.000 ký tự)
-            var otherContent = editorForm.querySelector('#otherLessonContent, textarea[name="content"], [data-rich-value][name="content"]');
+            var otherContent = editorForm.querySelector('textarea[name="content"]');
             if (otherContent && otherContent.value && otherContent.value.length > 50000) {
                 flagError(otherContent, 'Nội dung bài học không được vượt quá 50.000 ký tự.');
             }

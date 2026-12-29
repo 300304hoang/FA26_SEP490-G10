@@ -10,6 +10,7 @@ import com.jeps.modules.exam.dto.GeneratePreview;
 import com.jeps.modules.exam.dto.ManagerExamForm;
 import com.jeps.modules.exam.service.JlptExamStructure;
 import com.jeps.modules.exam.service.ManagerExamService;
+import com.jeps.modules.manager.courses.service.CourseContentGuard;
 import com.jeps.modules.question.controller.ManagerQuestionController;
 import com.jeps.modules.question.dto.QuestionImportException;
 import com.jeps.modules.question.entity.Question;
@@ -127,19 +128,12 @@ public class ManagerExamController {
         return "redirect:/manager/exams";
     }
 
-    @GetMapping("/maintenance-courses")
-    @ResponseBody
-    public List<String> maintenanceCourses(@RequestParam List<Long> ids, @RequestParam String status) {
-        return managerExamService.maintenanceCourses(ids, status);
-    }
-
     @PostMapping("/bulk-status")
     public String bulkUpdateStatus(@RequestParam List<Long> ids,
-                                   @RequestParam(defaultValue = "false") boolean confirmMaintenance,
                                    @RequestParam String status,
                                    RedirectAttributes redirectAttributes) {
         try {
-            int count = managerExamService.bulkUpdateStatus(ids, status, confirmMaintenance);
+            int count = managerExamService.bulkUpdateStatus(ids, status);
             redirectAttributes.addFlashAttribute("examSuccess", "Đã cập nhật trạng thái " + count + " đề thi sang " + status + ".");
         } catch (IllegalArgumentException exception) {
             redirectAttributes.addFlashAttribute("examError", exception.getMessage());
@@ -159,6 +153,7 @@ public class ManagerExamController {
             var exam = managerExamService.findById(examId);
             model.addAttribute("exam", exam);
             model.addAttribute("examLocked", ExamStatusEnum.isPublished(exam.getStatus()));
+            model.addAttribute("versionLocked", managerExamService.isLocked(examId));
             var examQuestions = managerExamService.getExamQuestions(examId);
             var availableQuestions = managerExamService.findAvailableQuestions(examId, exam.getJlptLevel(), skillType, page);
             model.addAttribute("examQuestions", examQuestions);
@@ -434,7 +429,13 @@ public class ManagerExamController {
             boolean examLocked = exam != null
                     && ExamStatusEnum.isPublished(exam.getStatus());
             model.addAttribute("examLocked", examLocked);
-            if (examLocked) model.addAttribute("examLockedMessage", ManagerExamService.lockedEditMessage(exam.getStatus()));
+            if (examLocked) {
+                boolean versionLocked = managerExamService.isLocked(examId);
+                model.addAttribute("versionLocked", versionLocked);
+                model.addAttribute("examLockedMessage", versionLocked
+                        ? "Đề thi " + CourseContentGuard.LOCKED_EXAM_MESSAGE
+                        : ManagerExamService.lockedEditMessage(exam.getStatus()));
+            }
             model.addAttribute("sectionProgress", managerExamService.sectionProgress(examId));
         }
         return "pages/manager/exam/form";

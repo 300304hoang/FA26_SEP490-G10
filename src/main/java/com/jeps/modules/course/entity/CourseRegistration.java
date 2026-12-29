@@ -54,4 +54,8 @@ public class CourseRegistration extends BaseEntity {
 
     @Column(name = "note", length = 500)
     private String note;
+
+    /** Phiên bản khóa học mà học viên được học; trigger trong database gán bản đang bán khi đăng ký. */
+    @Column(name = "version_id", insertable = false, updatable = false)
+    private Long versionId;
 }

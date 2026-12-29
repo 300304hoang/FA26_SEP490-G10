@@ -16,6 +16,23 @@ public final class BattleQuestionSelector {
 
     public record Selected(Question question, BattleQuestionOptionResolver.Snapshot options) {}
 
+    /** Prompt sent to the match screen: the question text and which skill label to show. */
+    public static Map<String, Object> promptSnapshot(Question question) {
+        Map<String, Object> prompt = new LinkedHashMap<>();
+        prompt.put("content", question.getContent());
+        String kind = questionKind(question);
+        if (kind != null) prompt.put("kind", kind);
+        return prompt;
+    }
+
+    /** The bank stores kanji questions as VOCABULARY (DB constraint); only the category tells them apart. */
+    private static String questionKind(Question question) {
+        String category = question.getCategory() == null ? "" : question.getCategory().toUpperCase(Locale.ROOT);
+        if (category.contains("KANJI") || category.contains("CHỮ HÁN") || category.contains("HÁN TỰ")) return "KANJI";
+        String skill = question.getSkillType();
+        return skill == null || skill.isBlank() ? null : skill.trim().toUpperCase(Locale.ROOT);
+    }
+
     public static List<Selected> select(QuestionRepository questions, QuestionOptionRepository options,
                                         String level, int limit, Set<Long> used) {
         if (limit <= 0) return List.of();

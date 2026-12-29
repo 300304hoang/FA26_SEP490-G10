@@ -9,7 +9,7 @@
         </div>
         <div class="d-flex gap-2">
             <a class="btn btn-outline-secondary" th:href="@{/manager/questions}">Quay lại</a>
-            <form th:if="${isEdit}" method="post" th:action="@{/manager/questions/{id}/delete(id=${questionForm.id})}"
+            <form th:if="${isEdit and contentLocked != true}" method="post" th:action="@{/manager/questions/{id}/delete(id=${questionForm.id})}"
                   onsubmit="return confirm('Bạn có chắc muốn xóa câu hỏi này? Hành động này không thể hoàn tác.');" style="display:inline;">
                 <button class="btn btn-outline-danger" type="submit"><i class="bi bi-trash me-1"></i>Xóa</button>
             </form>
@@ -18,6 +18,9 @@
     <div class="alert alert-danger" th:if="${questionError}" th:text="${questionError}"></div>
 
     <!-- Thống kê sử dụng (chỉ khi sửa) -->
+    <div class="alert alert-secondary" role="status" th:if="${contentLocked == true}">
+        <i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Câu hỏi đang được dùng trong phiên bản khóa học đã xuất bản nên không thể sửa trực tiếp. Hãy tạo câu hỏi mới và thay vào phiên bản mới của khóa học.
+    </div>
     <div th:if="${isEdit && usageStats != null}" class="kotoba-card p-3 mb-3">
         <div class="d-flex align-items-center gap-4">
             <span class="text-muted">Đang sử dụng trong:</span>
@@ -192,7 +195,7 @@
         <!-- Nút bấm -->
         <div class="d-flex justify-content-end gap-2">
             <a class="btn btn-outline-secondary" th:href="@{/manager/questions}">Huỷ</a>
-            <button class="btn btn-primary" type="submit">Lưu câu hỏi</button>
+            <button class="btn btn-primary" type="submit" th:unless="${contentLocked == true}">Lưu câu hỏi</button>
         </div>
     </form>
 

@@ -225,3 +225,67 @@ window.speakJapanese = function (text, rate) {
         return false;
     }
 };
+
+// Pop-up so sánh phiên bản khóa học: mở từ thông báo, nút "Xem thay đổi" hoặc địa chỉ /courses/{id}?compare
+(function () {
+    const UPGRADE_PATH = /^\/learning\/courses\/\d+\/upgrade$/;
+    let opening = false;
+
+    async function loadLesson(details) {
+        if (!details.open || !details.dataset.lessonUrl || details.dataset.loaded) return;
+        details.dataset.loaded = 'true';
+        const box = details.querySelector('.vc-detail');
+        try {
+            const response = await fetch(details.dataset.lessonUrl, { headers: { 'X-Requested-With': 'fetch' } });
+            if (response.redirected || !response.ok) throw new Error('HTTP ' + response.status);
+            box.innerHTML = await response.text();
+        } catch (error) {
+            console.error('Could not load the lesson comparison:', error);
+            delete details.dataset.loaded;
+            box.textContent = 'Chưa tải được chi tiết. Hãy đóng rồi mở lại mục này.';
+        }
+    }
+
+    async function openComparison(path) {
+        if (opening) return;
+        opening = true;
+        try {
+            const response = await fetch(path, { headers: { 'X-Requested-With': 'fetch' } });
+            if (response.redirected) {
+                window.location.href = response.url;
+                return;
+            }
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const modal = document.createElement('div');
+            modal.className = 'modal fade';
+            modal.tabIndex = -1;
+            modal.setAttribute('aria-label', 'So sánh phiên bản khóa học');
+            modal.innerHTML = '<div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">' + await response.text() + '</div>';
+            document.body.appendChild(modal);
+            modal.addEventListener('hidden.bs.modal', () => modal.remove());
+            // Sự kiện toggle không lan lên trên nên phải bắt ở pha capture.
+            modal.addEventListener('toggle', event => loadLesson(event.target), true);
+            modal.querySelectorAll('details[open]').forEach(loadLesson);
+            bootstrap.Modal.getOrCreateInstance(modal).show();
+        } catch (error) {
+            console.error('Could not load the version comparison:', error);
+            alert('Chưa thể tải phần so sánh phiên bản. Vui lòng thử lại.');
+        } finally {
+            opening = false;
+        }
+    }
+
+    document.addEventListener('click', event => {
+        const link = event.target.closest('a[href]');
+        if (!link || event.ctrlKey || event.metaKey || event.shiftKey || !UPGRADE_PATH.test(link.pathname)) return;
+        event.preventDefault();
+        openComparison(link.pathname);
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const course = window.location.pathname.match(/^\/courses\/(\d+)$/);
+        if (!course || !new URLSearchParams(window.location.search).has('compare')) return;
+        history.replaceState(null, '', window.location.pathname);
+        openComparison('/learning/courses/' + course[1] + '/upgrade');
+    });
+})();

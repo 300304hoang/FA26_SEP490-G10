@@ -192,8 +192,6 @@ public final class LessonDtos {
     /** Tổng hợp số liệu thống kê bài học trong khóa học. */
     public record LessonStats(
             int totalLessons,
-            int activeCount,
-            int inactiveCount,
             int freePreviewCount,
             int totalMinutes,
             int totalHours,

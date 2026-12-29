@@ -20,6 +20,12 @@
             </ol>
         </nav>
 
+        <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2" role="status"
+             th:if="${newerVersionNo != null}">
+            <span th:text="|Khóa học đã có phiên bản ${newerVersionNo}. Bạn có thể nâng cấp miễn phí hoặc học tiếp phiên bản hiện tại.|"></span>
+            <a class="btn btn-sm btn-primary" th:href="@{/learning/courses/{id}/upgrade(id=${course.id})}">Xem thay đổi</a>
+        </div>
+
         <!-- Course Hero Section (Universal View for Guest & Learner) -->
         <div class="card p-4 p-md-5 kotoba-card mb-4 shadow-sm border-0"
             style="background: linear-gradient(135deg, #173B57 0%, #244F70 100%); color: #FFFFFF; border-radius: 20px;">

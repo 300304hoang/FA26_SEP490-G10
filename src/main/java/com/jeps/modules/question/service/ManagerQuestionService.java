@@ -1,6 +1,7 @@
 package com.jeps.modules.question.service;
 
 import com.jeps.common.constants.*;
+import com.jeps.modules.manager.courses.service.CourseContentGuard;
 import com.jeps.modules.question.dto.ManagerQuestionForm;
 import com.jeps.modules.question.dto.QuestionListRow;
 import com.jeps.modules.question.dto.QuestionUsageStats;
@@ -11,6 +12,7 @@ import com.jeps.modules.quiz.repository.QuestionOptionRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -26,6 +28,12 @@ public class ManagerQuestionService {
     private final QuestionRepository questionRepository;
     private final QuestionOptionRepository questionOptionRepository;
     private final ObjectMapper objectMapper;
+    private CourseContentGuard guard;
+
+    @Autowired(required = false)
+    public void setContentGuard(CourseContentGuard guard) {
+        this.guard = guard;
+    }
 
     public ManagerQuestionService(QuestionRepository questionRepository,
                                   QuestionOptionRepository questionOptionRepository,
@@ -87,6 +95,7 @@ public class ManagerQuestionService {
     @Transactional
     public Question create(ManagerQuestionForm form) {
         validateDomain(form, null, null);
+        requireUnlocked(form.getParentId());
         validateBankKey(form, null);
         Question saved = saveNew(form);
         if (!"PASSAGE".equals(saved.getQuestionType())) {
@@ -148,6 +157,7 @@ public class ManagerQuestionService {
     @Transactional
     public Question update(long id, ManagerQuestionForm form) {
         Question question = findById(id);
+        requireUnlocked(id);
         validateDomain(form, null, question);
         validatePlacementUnchanged(question, form);
         validateBankKey(form, question);
@@ -230,6 +240,7 @@ public class ManagerQuestionService {
             List<Long> blockedByQuiz = questionRepository.findIdsUsedInActiveQuizzes(allIdsToCheck);
             Set<Long> blocked = new HashSet<>(blockedByExam);
             blocked.addAll(blockedByQuiz);
+            if (guard != null) blocked.addAll(guard.lockedQuestionIds(allIdsToCheck));
             Set<Long> blockedParents = questionRepository.findParentIdsOfChildren(new ArrayList<>(blocked));
             blocked.addAll(blockedParents);
             ids = ids.stream().filter(id -> !blocked.contains(id)).toList();
@@ -248,6 +259,7 @@ public class ManagerQuestionService {
     @Transactional
     public void delete(long id) {
         Question question = findById(id);
+        requireUnlocked(id);
         if (question.getParentId() != null) {
             Question parent = questionRepository.findById(question.getParentId()).orElse(null);
             if (parent != null && "ACTIVE".equals(parent.getStatus())
@@ -325,6 +337,15 @@ public class ManagerQuestionService {
                 SkillTypeEnum.questionSkillNames(),
                 Arrays.stream(QuestionStatusEnum.values()).map(Enum::name).toList()
         );
+    }
+
+    /** Câu hỏi được dùng trong phiên bản khóa học đã xuất bản. */
+    public boolean isLocked(long id) {
+        return guard != null && guard.isQuestionLocked(id);
+    }
+
+    private void requireUnlocked(Long id) {
+        if (guard != null && id != null) guard.requireQuestionEditable(id);
     }
 
     private void applyForm(Question question, ManagerQuestionForm form) {

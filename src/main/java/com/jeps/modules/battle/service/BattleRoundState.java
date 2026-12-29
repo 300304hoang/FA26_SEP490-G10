@@ -6,6 +6,11 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class BattleRoundState {
+    /** Trận bắt đầu sau khoảng này để người chơi kịp thấy đếm ngược 3-2-1. */
+    public static final long AI_COUNTDOWN_MS = 4_500;
+    /** Dài hơn đấu AI vì người đang chờ ghép trận có thể biết muộn tới 2,5 giây. */
+    public static final long PVP_COUNTDOWN_MS = 6_000;
+
     private BattleRoundState() {
     }
 

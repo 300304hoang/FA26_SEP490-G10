@@ -93,7 +93,7 @@ public class LessonDetailRepository {
                 SELECT l.lesson_id, l.title AS lesson_title, l.content, ld.payload::text AS payload
                 FROM lessons l
                 LEFT JOIN lesson_details ld ON l.lesson_id = ld.lesson_id
-                WHERE l.course_id = ? AND COALESCE(l.skill_type, l.lesson_type) = ?
+                WHERE l.version_id = course_working_version(?) AND COALESCE(l.skill_type, l.lesson_type) = ?
                 """;
         if (excludeLessonId != null) {
             sql += " AND l.lesson_id <> ?";

@@ -1,6 +1,7 @@
 package com.jeps.modules.course.service.impl;
 
 import com.jeps.modules.course.entity.Course;
+import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.repository.LessonRepository;
@@ -58,10 +59,36 @@ public class CourseServiceImpl implements CourseService {
         if (lessonRepository == null || courseId == null) {
             return List.of();
         }
-        return lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId).stream()
+        return visible(lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId));
+    }
+
+    @Override
+    @Cacheable(value = "lessons", key = "#versionId == null ? #courseId : 'v_' + #versionId")
+    public List<Lesson> getCourseLessons(Long courseId, Long versionId) {
+        if (versionId == null) return getCourseLessons(courseId);
+        return visible(lessonRepository.findByVersionIdOrderByOrderIndexAsc(versionId));
+    }
+
+    private static List<Lesson> visible(List<Lesson> lessons) {
+        return lessons.stream()
                 .filter(lesson -> lesson.getStatus() == null
                         || !"INACTIVE".equalsIgnoreCase(lesson.getStatus().trim()))
                 .toList();
+    }
+
+    @Override
+    public void populateRegisteredLessonCounts(List<CourseRegistration> registrations) {
+        CourseService.super.populateRegisteredLessonCounts(registrations);
+        Map<Long, Course> courseByVersion = new java.util.HashMap<>();
+        for (CourseRegistration registration : registrations) {
+            if (registration.getVersionId() != null && registration.getCourse() != null) {
+                courseByVersion.put(registration.getVersionId(), registration.getCourse());
+            }
+        }
+        if (courseByVersion.isEmpty()) return;
+        for (Object[] row : lessonRepository.countVisibleByVersionIds(courseByVersion.keySet())) {
+            courseByVersion.get(((Number) row[0]).longValue()).setVisibleLessonCount(((Number) row[1]).intValue());
+        }
     }
 
     @Override

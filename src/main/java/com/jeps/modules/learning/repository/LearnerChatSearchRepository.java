@@ -69,10 +69,10 @@ public class LearnerChatSearchRepository {
         sql.append(") AS match_score FROM lessons l JOIN courses c ON c.course_id=l.course_id ")
                 .append(source.join).append(" WHERE l.status='ACTIVE' ");
         if (owned) {
-            sql.append("AND EXISTS (SELECT 1 FROM course_registrations r WHERE r.course_id=l.course_id AND r.user_id=? AND r.status IN ('ACTIVE','COMPLETED')) ");
+            sql.append("AND EXISTS (SELECT 1 FROM course_registrations r WHERE r.version_id=l.version_id AND r.user_id=? AND r.status IN ('ACTIVE','COMPLETED')) ");
             args.add(userId);
         } else {
-            sql.append("AND c.status='PUBLISHED' AND NOT EXISTS (SELECT 1 FROM course_registrations r WHERE r.course_id=l.course_id AND r.user_id=? AND r.status IN ('ACTIVE','COMPLETED')) ");
+            sql.append("AND c.status='PUBLISHED' AND l.version_id=course_live_version(l.course_id) AND NOT EXISTS (SELECT 1 FROM course_registrations r WHERE r.course_id=l.course_id AND r.user_id=? AND r.status IN ('ACTIVE','COMPLETED')) ");
             args.add(userId);
         }
         if (lessonHint != null) { sql.append("AND l.lesson_id=? "); args.add(lessonHint); }

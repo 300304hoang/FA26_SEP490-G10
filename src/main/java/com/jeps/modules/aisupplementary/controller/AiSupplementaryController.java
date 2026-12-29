@@ -79,6 +79,9 @@ public class AiSupplementaryController {
     private LessonRepository lessonRepository;
 
     @Autowired(required = false)
+    private com.jeps.modules.course.repository.CourseRegistrationRepository courseRegistrationRepository;
+
+    @Autowired(required = false)
     private CourseRegistrationService courseRegistrationService;
 
     @Autowired(required = false)
@@ -604,7 +607,7 @@ public class AiSupplementaryController {
             return Map.of("ok", false, "message", "Không có dữ liệu gói ôn bổ trợ để lưu.");
         }
         try {
-            String planJson = validateAndSerializeSupplementaryPlan(planObj, courseId);
+            String planJson = validateAndSerializeSupplementaryPlan(planObj, courseId, principal.getName());
             String weekEndFormatted = aiSupplementaryService.saveAcceptedAiPlan(principal.getName(), courseId, planJson);
             var history = aiSupplementaryService.getRecommendationHistory(principal.getName(), courseId);
             Map<String, Object> body = new HashMap<>();
@@ -621,7 +624,7 @@ public class AiSupplementaryController {
     }
 
     @SuppressWarnings("unchecked")
-    private String validateAndSerializeSupplementaryPlan(Object planObj, Long courseId) throws Exception {
+    private String validateAndSerializeSupplementaryPlan(Object planObj, Long courseId, String username) throws Exception {
         if (!(planObj instanceof Map<?, ?> rawMap)) {
             throw new IllegalArgumentException("Định dạng gói ôn bổ trợ không hợp lệ.");
         }
@@ -650,7 +653,11 @@ public class AiSupplementaryController {
                 throw new IllegalArgumentException("Số lượng bài học gợi ý vượt quá giới hạn.");
             }
             if (courseId != null && lessonRepository != null && !recList.isEmpty()) {
-                Set<Long> validLessonIds = lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId)
+                Long userId = userRepository == null ? null
+                        : userRepository.findByEmailIgnoreCase(username)
+                        .or(() -> userRepository.findByUsername(username)).map(u -> u.getId()).orElse(null);
+                Set<Long> validLessonIds = com.jeps.modules.course.service.LearnerCourseVersion
+                        .lessons(lessonRepository, courseRegistrationRepository, userId, courseId)
                         .stream()
                         .map(Lesson::getId)
                         .collect(Collectors.toSet());

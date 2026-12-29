@@ -79,4 +79,8 @@ public class Payment extends BaseEntity {
     @Column(name = "coin_reservation_status", nullable = false, length = 30)
     @Builder.Default
     private String coinReservationStatus = "NONE";
+
+    /** Phiên bản khóa học được mua; trigger trong database lấy theo đăng ký lúc tạo thanh toán. */
+    @Column(name = "version_id", insertable = false, updatable = false)
+    private Long versionId;
 }

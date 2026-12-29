@@ -6,6 +6,7 @@ import com.jeps.common.util.HtmlSanitizer;
 import com.jeps.modules.flashcard.entity.Flashcard;
 import com.jeps.modules.flashcard.repository.FlashcardRepository;
 import com.jeps.modules.manager.courses.dto.CourseOption;
+import com.jeps.modules.manager.courses.dto.CourseVersionState;
 import com.jeps.modules.manager.courses.repository.CourseExamRepository;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetCardForm;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetForm;
@@ -24,6 +25,7 @@ import com.jeps.modules.manager.lessons.dto.LessonDtos.LessonStats;
 import com.jeps.modules.manager.lessons.service.LessonDetailService;
 import com.jeps.modules.manager.lessons.service.LessonAudioStorageService;
 import com.jeps.modules.manager.lessons.service.LessonService;
+import com.jeps.modules.manager.courses.service.CourseContentGuard;
 import com.jeps.modules.manager.courses.service.CourseService;
 import com.jeps.modules.quiz.dto.ManagerQuizForm;
 import com.jeps.modules.quiz.entity.Quiz;
@@ -137,7 +139,6 @@ public class ManagerLessonController {
                             @RequestParam(name = "search", required = false) String search,
                             @RequestParam(name = "filterSkill", required = false) String filterSkill,
                             @RequestParam(name = "filterChapter", required = false) String filterChapter,
-                            @RequestParam(name = "filterStatus", required = false) String filterStatus,
                             @RequestParam(name = "filterFree", required = false) String filterFree,
                             @RequestParam(name = "edit", required = false) Long editLessonId,
                             @RequestParam(name = "modal", required = false) String modalMode,
@@ -173,8 +174,10 @@ public class ManagerLessonController {
         Long selectedCourseId = selectedCourse == null ? null : selectedCourse.id();
         String courseLevel = selectedCourse == null ? "N5" : selectedCourse.level();
         model.addAttribute("selectedCourse", selectedCourse);
-        model.addAttribute("maintenanceTitle", selectedCourse != null && CourseService.isPublicStatus(selectedCourse.status())
-                ? selectedCourse.title() : null);
+        CourseVersionState versionState = selectedCourseId == null ? null : versionState(selectedCourseId);
+        boolean contentLocked = versionState != null && versionState.locked();
+        model.addAttribute("courseVersionState", versionState);
+        model.addAttribute("contentLocked", contentLocked);
         model.addAttribute("selectedCourseId", selectedCourseId);
         model.addAttribute("openDetailId", detailId);
         model.addAttribute("courseLessonCount", selectedCourse == null ? 0 : selectedCourse.lessonCount());
@@ -182,7 +185,6 @@ public class ManagerLessonController {
         model.addAttribute("searchQuery", search != null ? search.trim() : "");
         model.addAttribute("filterSkill", filterSkill != null ? filterSkill.trim() : "");
         model.addAttribute("filterChapter", filterChapter != null ? filterChapter.trim() : "");
-        model.addAttribute("filterStatus", filterStatus != null ? filterStatus.trim() : "");
         model.addAttribute("filterFree", filterFree != null ? filterFree.trim() : "");
 
         List<LessonRow> courseLessons = List.of();
@@ -202,6 +204,9 @@ public class ManagerLessonController {
                 ? lessonService.findStudiedLessonIds(selectedCourseId, lessonIds)
                 : java.util.Set.of();
         model.addAttribute("studiedLessonIds", studiedLessonIds);
+        model.addAttribute("flashcardCounts", lessonService.countFlashcards(lessonIds));
+        model.addAttribute("flashcardSetIds", lessonService.findFlashcardSetIds(lessonIds));
+        model.addAttribute("quizQuestionCounts", lessonService.countQuizQuestions(lessonIds));
 
         Map<Long, List<String>> lessonTags = new java.util.LinkedHashMap<>();
         for (LessonRow lesson : allLessons) {
@@ -260,7 +265,6 @@ public class ManagerLessonController {
         model.addAttribute("lastMovableChapter", movableChapters.isEmpty() ? null : movableChapters.get(movableChapters.size() - 1));
         model.addAttribute("examChapters", examChapters);
         model.addAttribute("examLessonIds", examChapters.values().stream().map(LessonService.ExamChapterView::lessonId).toList());
-        model.addAttribute("visibleLessonIds", courseLessons.stream().filter(LessonRow::isVisible).map(LessonRow::id).toList());
         List<String> orphanExamTypes = new ArrayList<>();
         boolean hasMidterm = examChapters.values().stream().anyMatch(view -> !view.finalExam());
         boolean hasFinal = examChapters.values().stream().anyMatch(view -> view.finalExam());
@@ -278,10 +282,10 @@ public class ManagerLessonController {
                     hasFinal = true;
                 }
                 if (!hasMidterm) {
-                    availableMidtermExams = courseService.findAvailableExams(courseLevel, CourseExamRepository.MIDTERM);
+                    availableMidtermExams = courseService.findAvailableExams(courseLevel, CourseExamRepository.MIDTERM, selectedCourseId);
                 }
                 if (!hasFinal) {
-                    availableFinalExams = courseService.findAvailableExams(courseLevel, CourseExamRepository.FINAL);
+                    availableFinalExams = courseService.findAvailableExams(courseLevel, CourseExamRepository.FINAL, selectedCourseId);
                 }
                 midtermWarning = lessonService.midtermBalanceWarning(selectedCourseId).orElse(null);
             } catch (DataAccessException | TransactionException exception) {
@@ -314,47 +318,48 @@ public class ManagerLessonController {
         model.addAttribute("chapterGroups", chapterGroups);
         model.addAttribute("chapterNames", chapterNames);
 
-        int totalLessons = allLessons.size();
-        int activeCount = (int) allLessons.stream().filter(LessonRow::isVisible).count();
-        int inactiveCount = totalLessons - activeCount;
-        int freePreviewCount = (int) allLessons.stream().filter(LessonRow::freePreview).count();
+        // Bài thi có khối riêng, không nằm trong danh sách lọc được nên không tính vào số trên các nút lọc.
+        List<LessonRow> listedLessons = allLessons.stream()
+                .filter(lesson -> !examChapterViews.containsKey(chapterName(lesson))).toList();
+        int totalLessons = listedLessons.size();
+        int freePreviewCount = (int) listedLessons.stream().filter(LessonRow::freePreview).count();
         int totalMinutes = allLessons.stream()
                 .mapToInt(l -> l.durationMinutes() != null ? l.durationMinutes() : 0)
                 .sum();
         int totalHours = totalMinutes / 60;
         int remainingMinutes = totalMinutes % 60;
 
-        int vocabCount = (int) allLessons.stream()
+        int vocabCount = (int) listedLessons.stream()
                 .filter(l -> "VOCABULARY".equalsIgnoreCase(l.skillValue()))
                 .count();
-        int kanjiCount = (int) allLessons.stream()
+        int kanjiCount = (int) listedLessons.stream()
                 .filter(l -> "KANJI".equalsIgnoreCase(l.skillValue()))
                 .count();
-        int grammarCount = (int) allLessons.stream()
+        int grammarCount = (int) listedLessons.stream()
                 .filter(l -> "GRAMMAR".equalsIgnoreCase(l.skillValue()))
                 .count();
-        int readingCount = (int) allLessons.stream()
+        int readingCount = (int) listedLessons.stream()
                 .filter(l -> "READING".equalsIgnoreCase(l.skillValue()))
                 .count();
-        int listeningCount = (int) allLessons.stream()
+        int listeningCount = (int) listedLessons.stream()
                 .filter(l -> "LISTENING".equalsIgnoreCase(l.skillValue()))
                 .count();
-        int otherCount = (int) allLessons.stream()
+        int otherCount = (int) listedLessons.stream()
                 .filter(l -> !isKnownSkill(l.skillValue()))
                 .count();
 
-        int flashcardCount = (int) allLessons.stream().filter(l -> {
+        int flashcardCount = (int) listedLessons.stream().filter(l -> {
             String titleLower = l.title() == null ? "" : l.title().toLowerCase();
             return flashcardLessonIds.contains(l.id()) || titleLower.startsWith("flashcard");
         }).count();
 
-        int practiceCount = (int) allLessons.stream().filter(l -> {
+        int practiceCount = (int) listedLessons.stream().filter(l -> {
             String titleLower = l.title() == null ? "" : l.title().toLowerCase();
             return practiceLessonIds.contains(l.id()) || titleLower.startsWith("luyện tập") || titleLower.startsWith("quiz");
         }).count();
 
         LessonStats lessonStats = new LessonStats(
-                totalLessons, activeCount, inactiveCount, freePreviewCount,
+                totalLessons, freePreviewCount,
                 totalMinutes, totalHours, remainingMinutes,
                 vocabCount, kanjiCount, grammarCount, readingCount, listeningCount,
                 otherCount, flashcardCount, practiceCount, chapterNames.size());
@@ -382,19 +387,19 @@ public class ManagerLessonController {
         model.addAttribute("totalMinutes", visibleLessons.stream()
                 .mapToInt(lesson -> lesson.durationMinutes() == null ? 0 : lesson.durationMinutes())
                 .sum());
-        model.addAttribute("hiddenCount", visibleLessons.stream()
-                .filter(lesson -> !lesson.isVisible())
-                .count());
         model.addAttribute("sortMode", sortMode);
         model.addAttribute("skillOrderCsv", visibleLessons.stream()
                 .map(lesson -> String.valueOf(lesson.id()))
                 .collect(Collectors.joining(",")));
 
         LessonRow editingLesson = null;
+        // Nút "Sửa bài học" luôn mở form của bài, kể cả bài đã có flashcard/quiz; form lỗi mở lại cũng giữ nguyên.
+        boolean lessonForm = model.containsAttribute("retainedForm")
+                || (request != null && "true".equals(request.getParameter("lessonForm")));
         if (editLessonId != null) {
             LessonRow checkLesson = allLessons.stream().filter(l -> l.id() == editLessonId).findFirst().orElse(null);
             String titleLower = checkLesson != null && checkLesson.title() != null ? checkLesson.title().toLowerCase() : "";
-            if (flashcardLessonIds.contains(editLessonId) || titleLower.startsWith("flashcard")) {
+            if (!lessonForm && (flashcardLessonIds.contains(editLessonId) || titleLower.startsWith("flashcard"))) {
                 List<Flashcard> cards = flashcardRepository.findByLessonId(editLessonId);
                 if (cards != null && !cards.isEmpty()) {
                     Long fcId = cards.get(0).getFlashcardId() != null ? cards.get(0).getFlashcardId() : cards.get(0).getId();
@@ -402,7 +407,7 @@ public class ManagerLessonController {
                 }
                 return "redirect:/manager/flashcards";
             }
-            if (practiceLessonIds.contains(editLessonId) || titleLower.startsWith("luyện tập") || titleLower.startsWith("quiz")) {
+            if (!lessonForm && (practiceLessonIds.contains(editLessonId) || titleLower.startsWith("luyện tập") || titleLower.startsWith("quiz"))) {
                 Optional<Quiz> ex = exerciseRepository.findByLessonId(editLessonId);
                 if (ex.isPresent()) {
                     return "redirect:/manager/quizzes/" + ex.get().getQuizId() + "/edit";
@@ -416,7 +421,8 @@ public class ManagerLessonController {
             }
         }
 
-        boolean modalOpen = editingLesson != null || "new".equalsIgnoreCase(modalMode);
+        // Phiên bản đã xuất bản chỉ để xem: không mở form thêm/sửa bài học.
+        boolean modalOpen = !contentLocked && (editingLesson != null || "new".equalsIgnoreCase(modalMode));
         boolean otherMode = "OTHER".equalsIgnoreCase(skill)
                 || (editingLesson != null && !isKnownSkill(editingLesson.skillValue()));
         model.addAttribute("modalOpen", modalOpen);
@@ -497,6 +503,16 @@ public class ManagerLessonController {
         return VIEW;
     }
 
+    private CourseVersionState versionState(long courseId) {
+        Optional<CourseVersionState> state = courseService.findVersionState(courseId);
+        return state == null ? null : state.orElse(null);
+    }
+
+    private boolean isContentLocked(long courseId) {
+        CourseVersionState state = versionState(courseId);
+        return state != null && state.locked();
+    }
+
     /**
      * Tạo một cột kỹ năng trong chương, gồm các bài thuộc những kỹ năng được nhận.
      */
@@ -541,6 +557,9 @@ public class ManagerLessonController {
             redirectAttributes.addFlashAttribute("lessonError", "Tên “Chưa phân chương” dành cho bài học chưa có chương.");
         } else if (name.equalsIgnoreCase(CourseService.MIDTERM_CHAPTER) || name.equalsIgnoreCase(CourseService.FINAL_CHAPTER)) {
             redirectAttributes.addFlashAttribute("lessonError", "Tên chương “" + name + "” dành cho bài thi, hãy chọn tên khác.");
+        } else if (isContentLocked(courseId)) {
+            redirectAttributes.addFlashAttribute("lessonError",
+                    CourseContentGuard.LOCKED_MESSAGE);
         } else {
             List<String> names = new ArrayList<>(draftChapterNames.getOrDefault(courseId, List.of()));
             boolean exists = lessonService.findLessons(courseId).stream().anyMatch(row -> name.equalsIgnoreCase(chapterName(row)))
@@ -654,10 +673,9 @@ public class ManagerLessonController {
      */
     @PostMapping("/remove-exam")
     public String removeExam(@RequestParam Long courseId, @RequestParam String examType,
-                             @RequestParam(defaultValue = "false") boolean confirmMaintenance,
                              RedirectAttributes redirectAttributes) {
         try {
-            courseService.removeExamFromCourse(courseId, examType, confirmMaintenance);
+            courseService.removeExamFromCourse(courseId, examType);
             redirectAttributes.addFlashAttribute("lessonSuccess", "Đã gỡ đề "
                     + ("MIDTERM".equals(examType) ? "giữa kỳ" : "cuối kỳ") + " khỏi khóa học.");
         } catch (IllegalArgumentException | IllegalStateException exception) {
@@ -672,7 +690,6 @@ public class ManagerLessonController {
 
     @PostMapping("/exams/assign")
     public String assignExam(@RequestParam(name = "courseId") Long courseId,
-                             @RequestParam(defaultValue = "false") boolean confirmMaintenance,
                              @RequestParam(name = "examType") String examType,
                              @RequestParam(name = "examId", required = false) Long examId,
                              RedirectAttributes redirectAttributes) {
@@ -682,7 +699,7 @@ public class ManagerLessonController {
             return REDIRECT;
         }
         try {
-            courseService.assignExamToCourse(courseId, examType, examId, confirmMaintenance);
+            courseService.assignExamToCourse(courseId, examType, examId);
             String label = CourseExamRepository.FINAL.equalsIgnoreCase(examType) ? "bài thi cuối kỳ" : "bài thi giữa kỳ";
             redirectAttributes.addFlashAttribute("lessonSuccess", "Đã gắn " + label + " vào khóa học.");
         } catch (IllegalArgumentException | IllegalStateException exception) {
@@ -723,7 +740,7 @@ public class ManagerLessonController {
                             .findFirst().orElse(null);
                 }
                 LessonInput input = new LessonInput(title, sectionName, null,
-                        HtmlSanitizer.sanitize(params.getFirst("content")), null, LessonStatusEnum.INACTIVE.name(), null,
+                        HtmlSanitizer.sanitize(params.getFirst("content")), null, LessonStatusEnum.ACTIVE.name(), null,
                         durationMinutes(params), booleanValue(params, "freePreview"));
                 createdLessonId = lessonService.createOther(courseId, input);
                 redirectAttributes.addFlashAttribute("lessonSuccess", "Đã lưu bài học “" + trimmed(title) + "” vào cột Khác.");
@@ -764,10 +781,10 @@ public class ManagerLessonController {
             LessonInput input = new LessonInput(
                     title,
                     sectionName,
-                    params.getFirst("description"),
+                    lessonDescription(params, skill, null),
                     buildLessonContent(skill, params),
                     skill.getValue(),
-                    LessonStatusEnum.INACTIVE.name(),
+                    LessonStatusEnum.ACTIVE.name(),
                     null,
                     duration,
                     booleanValue(params, "freePreview"));
@@ -820,7 +837,7 @@ public class ManagerLessonController {
                 String sectionName = (rawSectionName == null || rawSectionName.isBlank())
                         ? existing.sectionName() : rawSectionName;
                 LessonInput otherInput = new LessonInput(title, sectionName, existing.description(),
-                        HtmlSanitizer.sanitize(params.getFirst("content")), null, existing.status().name(), null,
+                        HtmlSanitizer.sanitize(params.getFirst("content")), null, LessonStatusEnum.ACTIVE.name(), null,
                         durationMinutes(params), booleanValue(params, "freePreview"));
                 lessonService.updateOther(lessonId, otherInput);
                 redirectAttributes.addFlashAttribute("lessonSuccess", "Đã lưu bài học “" + trimmed(title) + "”.");
@@ -846,22 +863,26 @@ public class ManagerLessonController {
             if (updateSectionName == null || updateSectionName.isBlank()) {
                 updateSectionName = existing.sectionName();
             }
+            if (resolvedSkill == SkillTypeEnum.VOCABULARY) lessonDetailService.keepBlankWordFields(existing, params);
             LessonInput input = new LessonInput(
                     title,
                     updateSectionName,
-                    params.getFirst("description"),
+                    lessonDescription(params, resolvedSkill, existing.description()),
                     buildLessonContent(resolvedSkill, params),
                     resolvedSkill.getValue(),
-                    params.getFirst("status") == null ? existing.status().name() : params.getFirst("status"),
+                    LessonStatusEnum.ACTIVE.name(),
                     null,
                     duration,
                     booleanValue(params, "freePreview"));
 
             SkillTypeEnum detailSkill = resolvedSkill;
+            Long formEntryId = longValue(params, "entryId");
+            Long entryId = formEntryId != null ? formEntryId
+                    : lessonDetailService.storedLibraryLink(lessonId, detailSkill, params).orElse(null);
             String courseLevel = courseLevelOf(courseId);
             inTransaction(() -> {
                 lessonService.update(lessonId, input);
-                lessonDetailService.save(lessonId, detailSkill, longValue(params, "entryId"), params,
+                lessonDetailService.save(lessonId, detailSkill, entryId, params,
                         booleanValue(params, "saveToLibrary"), courseLevel);
             });
             redirectAttributes.addFlashAttribute("lessonSuccess", "Đã lưu bài học “" + trimmed(title) + "”.");
@@ -902,35 +923,6 @@ public class ManagerLessonController {
             redirectAttributes.addFlashAttribute("lessonError", "Không xoá được bài học: " + describe(exception));
         }
         return redirectToWorkspace(courseId, skill, redirectAttributes);
-    }
-
-    /**
-     * Đổi trạng thái hiển thị của bài học.
-     */
-    @PostMapping("/{lessonId}/status")
-    public String changeStatus(@PathVariable(name = "lessonId") long lessonId,
-                               @RequestParam(defaultValue = "false") boolean confirmMaintenance,
-                               @RequestParam(name = "status", required = false) String status,
-                               @RequestParam(name = "courseId", required = false) Long courseId,
-                               @RequestParam(name = "skill", required = false) String skill,
-                               @RequestParam(name = "detailId", required = false) Long detailId,
-                               RedirectAttributes redirectAttributes) {
-        try {
-            LessonRow lesson = lessonService.findLesson(lessonId).orElse(null);
-            LessonStatusEnum nextStatus = lessonService.changeStatus(lessonId, LessonStatusEnum.fromParam(status), confirmMaintenance);
-            String title = lesson == null ? "bài học" : "“" + lesson.title() + "”";
-            redirectAttributes.addFlashAttribute("lessonSuccess", nextStatus.isVisible()
-                    ? "Đã hiển thị bài học " + title + "."
-                    : "Đã ẩn bài học " + title + ".");
-        } catch (IllegalArgumentException exception) {
-            redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
-        } catch (DataAccessException exception) {
-            redirectAttributes.addFlashAttribute("lessonError",
-                    "Không đổi được trạng thái bài học: " + describe(exception));
-        }
-        String destination = redirectToWorkspace(courseId, skill, redirectAttributes);
-        if (detailId != null) redirectAttributes.addAttribute("detailId", detailId);
-        return destination;
     }
 
     /**
@@ -1407,6 +1399,16 @@ public class ManagerLessonController {
     }
 
     /**
+     * Mô tả ngắn của bài. Ở bài Ngữ pháp, "description" là cách dùng của từng mẫu nên form gửi mô tả bằng tên riêng;
+     * form không có ô này thì giữ mô tả hiện tại.
+     */
+    private static String lessonDescription(MultiValueMap<String, String> params, SkillTypeEnum skill, String current) {
+        if (params.containsKey("lessonDescription")) return params.getFirst("lessonDescription");
+        boolean ownName = skill == SkillTypeEnum.VOCABULARY || skill == SkillTypeEnum.LISTENING;
+        return ownName && params.containsKey("description") ? params.getFirst("description") : current;
+    }
+
+    /**
      * Dựng lại dữ liệu form từ các tham số đã gửi để mở lại popup khi lưu lỗi.
      */
     private Map<String, Object> reconstructFormFromParams(SkillTypeEnum skill, MultiValueMap<String, String> params) {
@@ -1419,6 +1421,7 @@ public class ManagerLessonController {
             form.put("sectionName", params.getFirst("sectionName"));
         }
         if (params.getFirst("description") != null) form.put("description", params.getFirst("description"));
+        form.put("lessonDescription", lessonDescription(params, skill, null));
         if (params.getFirst("durationMinutes") != null) form.put("durationMinutes", params.getFirst("durationMinutes"));
         form.put("freePreview", booleanValue(params, "freePreview"));
         if (params.getFirst("content") != null) form.put("content", params.getFirst("content"));
@@ -1611,7 +1614,8 @@ public class ManagerLessonController {
             } catch (DataAccessException | TransactionException exception) {
                 log.warn("Could not pre-fill lesson data for quiz form (lessonId={})", lessonId, exception);
             }
-            form.setStatus("PUBLISHED");
+            // Quiz mới chưa có câu hỏi nên chỉ được tạo ở trạng thái DRAFT.
+            form.setStatus("DRAFT");
             form.setPassingScore(80);
         }
         model.addAttribute("quizForm", form);
@@ -1672,8 +1676,7 @@ public class ManagerLessonController {
             model.addAttribute("selectedCourseId", actualCourseId);
             var course = courseService.findCourse(lesson.courseId());
             model.addAttribute("courseLevel", course.map(CourseOption::level).orElse("N5"));
-            model.addAttribute("maintenanceTitle", course.filter(c -> CourseService.isPublicStatus(c.status()))
-                    .map(CourseOption::title).orElse(null));
+            model.addAttribute("contentLocked", lessonService.isLocked(lesson.id()));
             model.addAttribute("examLessonIds", lessonService.findExamChapters(lesson.courseId()).values().stream()
                     .map(LessonService.ExamChapterView::lessonId).toList());
             model.addAttribute("openDetailId", targetId);

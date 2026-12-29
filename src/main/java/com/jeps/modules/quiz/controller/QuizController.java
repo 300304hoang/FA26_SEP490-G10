@@ -46,6 +46,10 @@ public class QuizController {
         boolean enrolled = courseRegistrationRepository == null || (userId != null
                 && courseRegistrationRepository.existsEligibleByUserIdAndCourseId(userId, course.getId()));
         if (!enrolled && !CourseAccess.isPublic(course)) return "redirect:/courses";
+        if (courseRegistrationRepository != null && com.jeps.modules.course.service.LearnerCourseVersion.isForeign(lessonRepository, lesson,
+                com.jeps.modules.course.service.LearnerCourseVersion.registration(courseRegistrationRepository, userId, course.getId()))) {
+            return "redirect:/courses/" + course.getId();
+        }
         if (CourseAccess.isDraft(course) || "INACTIVE".equalsIgnoreCase(lesson.getStatus())
                 || (!enrolled && !lesson.isFreePreview())) {
             return "redirect:/courses/" + course.getId();

@@ -3,6 +3,7 @@ package com.jeps.modules.manager.flashcards.service;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.course.repository.LessonRepository;
+import com.jeps.modules.manager.courses.service.CourseContentGuard;
 import org.springframework.cache.annotation.CacheEvict;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardForm;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetCardForm;
@@ -10,7 +11,8 @@ import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetForm;
 import com.jeps.modules.manager.flashcards.model.ManagerFlashcard;
 import com.jeps.modules.manager.flashcards.model.ManagerFlashcardDeck;
 import com.jeps.modules.manager.flashcards.repository.ManagerFlashcardRepository;
-import org.springframework.data.domain.Sort;
+import com.jeps.modules.manager.lessons.service.LessonService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +29,19 @@ public class ManagerFlashcardService {
 
     private final ManagerFlashcardRepository flashcardRepository;
     private final LessonRepository lessonRepository;
+    private CourseContentGuard guard;
+    private LessonService lessonService;
+
+    @Autowired(required = false)
+    public void setContentGuard(CourseContentGuard guard) {
+        this.guard = guard;
+    }
+
+    /** Dùng để xếp lại thứ tự khóa học sau khi thêm bài flashcard. */
+    @Autowired(required = false)
+    public void setLessonService(LessonService lessonService) {
+        this.lessonService = lessonService;
+    }
 
     public ManagerFlashcardService(ManagerFlashcardRepository flashcardRepository, LessonRepository lessonRepository) {
         this.flashcardRepository = flashcardRepository;
@@ -48,9 +63,10 @@ public class ManagerFlashcardService {
         return flashcardRepository.findDeckCards(representativeId);
     }
 
+    /** Bài học có thể gắn bộ thẻ; không gồm bài thi giữa kỳ và cuối kỳ. */
     @Transactional(readOnly = true)
     public List<Lesson> findLessons() {
-        return lessonRepository.findAll(Sort.by(Sort.Direction.ASC, "id"));
+        return lessonRepository.findWorkingVersionLessons().stream().filter(lesson -> !lesson.isExam()).toList();
     }
 
     @Transactional(readOnly = true)
@@ -67,12 +83,17 @@ public class ManagerFlashcardService {
         if (sourceLesson == null) {
             throw new IllegalArgumentException("Bài học đã chọn không tồn tại. Vui lòng chọn lại.");
         }
+        requireNotExam(sourceLesson);
+        requireLessonEditable(sourceLesson.getId());
         String deckName = required(form.getDeckName(), "Tên bộ thẻ");
 
         Course course = sourceLesson.getCourse();
         int nextOrder = 1;
+        List<Lesson> courseLessons = List.of();
         if (course != null && course.getId() != null) {
-            List<Lesson> courseLessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(course.getId());
+            courseLessons = sourceLesson.getVersionId() == null
+                    ? lessonRepository.findByCourseIdOrderByOrderIndexAsc(course.getId())
+                    : lessonRepository.findByVersionIdOrderByOrderIndexAsc(sourceLesson.getVersionId());
             if (!courseLessons.isEmpty()) {
                 Integer maxOrder = courseLessons.get(courseLessons.size() - 1).getOrderIndex();
                 nextOrder = (maxOrder == null ? courseLessons.size() : maxOrder) + 1;
@@ -86,6 +107,7 @@ public class ManagerFlashcardService {
         if (lessonTitle.length() > 200) {
             lessonTitle = lessonTitle.substring(0, 200);
         }
+        requireTitleFree(courseLessons, sourceLesson.getSectionName(), lessonTitle);
 
         Lesson flashcardLesson = Lesson.builder()
                 .course(course)
@@ -96,10 +118,15 @@ public class ManagerFlashcardService {
                 .orderIndex(nextOrder)
                 .durationMinutes(sourceLesson.getDurationMinutes() != null ? sourceLesson.getDurationMinutes() : 10)
                 .description("Bộ thẻ flashcard dựa trên bài học: " + sourceLesson.getTitle())
-                .status("INACTIVE")
+                .status("ACTIVE")
                 .isFreePreview(sourceLesson.getIsFreePreview())
                 .build();
         Lesson savedLesson = lessonRepository.save(flashcardLesson);
+        if (lessonService != null && course != null && course.getId() != null) {
+            // Phần xếp thứ tự đọc bằng JDBC nên bài vừa lưu phải được ghi xuống database trước.
+            lessonRepository.flush();
+            lessonService.arrangeLessons(course.getId());
+        }
         Long targetLessonId = savedLesson != null && savedLesson.getId() != null
                 ? savedLesson.getId()
                 : sourceLesson.getId();
@@ -145,6 +172,7 @@ public class ManagerFlashcardService {
             throw new IllegalArgumentException("Mỗi bộ thẻ tối đa 200 flashcard.");
         }
 
+        requireLessonEditable(existingCards.get(0).getLessonId());
         requireLesson(form.getLessonId());
         String deckName = required(form.getDeckName(), "Tên bộ thẻ");
         Map<Long, ManagerFlashcard> existingById = new HashMap<>();
@@ -203,6 +231,7 @@ public class ManagerFlashcardService {
         ManagerFlashcard flashcard = flashcardRepository.findById(flashcardId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy flashcard cần cập nhật."));
         requireEditable(flashcard);
+        requireLessonEditable(flashcard.getLessonId());
         requireLesson(form.getLessonId());
         flashcard.setLessonId(form.getLessonId());
         flashcard.setVocabulary(required(form.getVocabulary(), "Từ vựng"));
@@ -225,6 +254,35 @@ public class ManagerFlashcardService {
         if (lessonId == null || !lessonRepository.existsById(lessonId)) {
             throw new IllegalArgumentException("Bài học đã chọn không tồn tại. Vui lòng chọn lại.");
         }
+        lessonRepository.findById(lessonId).ifPresent(ManagerFlashcardService::requireNotExam);
+        requireLessonEditable(lessonId);
+    }
+
+    /** Bài flashcard chép loại của bài gốc, nên gắn vào bài thi sẽ tạo ra một bài thi không có đề. */
+    private static void requireNotExam(Lesson lesson) {
+        if (lesson.isExam()) {
+            throw new IllegalArgumentException("Không thể gắn bộ thẻ vào bài thi. Vui lòng chọn một bài học khác.");
+        }
+    }
+
+    /** Tên bài học không được trùng trong cùng chương, giống khi tạo bài học thường. */
+    private static void requireTitleFree(List<Lesson> lessons, String sectionName, String title) {
+        String section = sectionName == null ? "" : sectionName.trim();
+        boolean duplicate = lessons.stream().anyMatch(lesson -> lesson.getTitle() != null
+                && lesson.getTitle().trim().equalsIgnoreCase(title)
+                && section.equals(lesson.getSectionName() == null ? "" : lesson.getSectionName().trim()));
+        if (duplicate) {
+            throw new IllegalArgumentException("Bài học “" + title + "” đã tồn tại trong chương này. Vui lòng đặt tên bộ thẻ khác.");
+        }
+    }
+
+    /** Bộ thẻ gắn với bài học của phiên bản đã xuất bản thì không sửa được. */
+    private void requireLessonEditable(Long lessonId) {
+        if (guard != null) guard.requireLessonEditable(lessonId);
+    }
+
+    public boolean isLessonLocked(Long lessonId) {
+        return guard != null && guard.isLessonLocked(lessonId);
     }
 
     private String required(String value, String fieldName) {

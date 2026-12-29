@@ -1,0 +1,80 @@
+<!-- Trạng thái phiên bản nội dung và các thao tác tạo / xuất bản / hủy bản nháp.
+     state: CourseVersionState, courseId: ID khóa học, from: 'course' hoặc 'lessons' (trang quay lại sau thao tác) -->
+<section th:fragment="panel(state, courseId, from)" th:if="${state != null}" class="cs-card cs-version" aria-label="Phiên bản nội dung"
+         th:classappend="${state.locked() ? ' is-live' : ' is-draft'}">
+    <link rel="stylesheet" th:href="@{/css/content-studio.css(v='1')}">
+    <span class="cs-version-icon" aria-hidden="true"><i class="bi" th:classappend="${state.locked() ? 'bi-lock' : 'bi-pencil'}"></i></span>
+    <div class="cs-version-text">
+        <h2>
+            <span th:text="${state.working().label()}">Phiên bản 1</span>
+            <span class="cs-badge" th:classappend="${state.locked() ? 'is-live' : 'is-draft'}"
+                  th:text="${state.locked() ? 'Đã khóa nội dung' : state.draft().statusLabel()}">Đã khóa nội dung</span>
+        </h2>
+        <p th:if="${state.draft() == null}">
+            Học viên luôn học đúng nội dung đã mua nên bản này không sửa được. Hãy tạo phiên bản mới để cập nhật.
+        </p>
+        <p th:if="${state.hasPendingUpdate()}">
+            <span th:text="${state.learners()}">0</span> học viên vẫn học phiên bản họ đang có
+            cho đến khi tự nâng cấp lên bản mới.
+        </p>
+        <p th:if="${state.live() == null}">Khóa học chưa xuất bản lần nào. Khi hoàn tất nội dung, hãy bấm Xuất bản.</p>
+    </div>
+    <div class="cs-actions">
+        <form method="post" th:if="${state.draft() == null}" th:action="@{/manager/courses/{id}/versions(id=${courseId})}">
+            <input type="hidden" name="from" th:value="${from}">
+            <button type="submit" class="cs-btn cs-btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i>Tạo phiên bản mới</button>
+        </form>
+        <th:block th:if="${!state.locked()}">
+            <form method="post" th:if="${state.hasPendingUpdate()}" th:action="@{/manager/courses/{id}/versions/discard(id=${courseId})}"
+                  data-confirm="Mọi thay đổi trong bản Draft sẽ bị xóa và không khôi phục được."
+                  data-confirm-title="Hủy bản Draft?" data-confirm-ok="Hủy Draft" data-confirm-tone="danger">
+                <input type="hidden" name="from" th:value="${from}">
+                <button type="submit" class="cs-btn">Hủy Draft</button>
+            </form>
+            <form method="post" th:action="@{/manager/courses/{id}/versions/publish(id=${courseId})}"
+                  th:attr="data-confirm=${state.hasPendingUpdate() ? 'Người đăng ký mới sẽ học bản này và nội dung sẽ bị khóa. Hệ thống tự tóm tắt thay đổi và gửi cho học viên đang học bản cũ.' : 'Người đăng ký mới sẽ học bản này và nội dung sẽ bị khóa.'},
+                           data-confirm-title=${state.hasPendingUpdate() ? 'Xuất bản ' + #strings.toLowerCase(state.draft().label()) + '?' : 'Xuất bản khóa học?'}"
+                  data-confirm-ok="Xuất bản" data-confirm-tone="approve">
+                <input type="hidden" name="from" th:value="${from}">
+                <button type="submit" class="cs-btn cs-btn-primary"><i class="bi bi-send" aria-hidden="true"></i>Xuất bản</button>
+            </form>
+        </th:block>
+    </div>
+    <script th:src="@{/js/confirm-dialog.js}"></script>
+</section>
+
+<!-- Cùng nội dung với khối trên, theo giao diện chung của các trang quản lý; dùng ở trang chi tiết khóa học. -->
+<section th:fragment="plainPanel(state, courseId)" th:if="${state != null}" class="kotoba-card p-4 mb-4" aria-label="Phiên bản nội dung">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+            <h3 class="h6 fw-bold mb-1" style="color:var(--navy-dark);">
+                <span th:text="${state.working().label()}">Phiên bản 1</span>
+                <span class="badge rounded-pill ms-1" th:classappend="${state.locked() ? 'bg-success' : 'bg-warning text-dark'}"
+                      th:text="${state.locked() ? 'Đã khóa nội dung' : state.draft().statusLabel()}">Đã khóa nội dung</span>
+            </h3>
+            <p class="small text-muted mb-0" th:if="${state.draft() == null}">
+                Học viên luôn học đúng nội dung đã mua nên bản này không sửa được. Hãy tạo phiên bản mới để cập nhật.
+            </p>
+            <p class="small text-muted mb-0" th:if="${state.hasPendingUpdate()}">
+                <span th:text="${state.learners()}">0</span> học viên vẫn học phiên bản họ đang có
+                cho đến khi tự nâng cấp lên bản mới.
+            </p>
+            <p class="small text-muted mb-0" th:if="${state.live() == null}">Khóa học chưa xuất bản lần nào. Khi hoàn tất nội dung, hãy bấm Xuất bản.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <form method="post" class="mb-0" th:if="${state.draft() == null}" th:action="@{/manager/courses/{id}/versions(id=${courseId})}">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Tạo phiên bản mới</button>
+            </form>
+            <form method="post" class="mb-0" th:if="${state.hasPendingUpdate()}" th:action="@{/manager/courses/{id}/versions/discard(id=${courseId})}"
+                  onsubmit="return confirm('Hủy bản Draft? Mọi thay đổi trong bản Draft sẽ bị xóa và không khôi phục được.')">
+                <button type="submit" class="btn btn-outline-danger">Hủy Draft</button>
+            </form>
+            <form method="post" class="mb-0" th:if="${state.draft() != null}" th:action="@{/manager/courses/{id}/versions/publish(id=${courseId})}"
+                  th:data-message="${'Xuất bản ' + #strings.toLowerCase(state.draft().label()) + '? Người đăng ký mới sẽ học bản này và nội dung sẽ bị khóa.'
+                      + (state.hasPendingUpdate() ? ' Hệ thống tự tóm tắt thay đổi và gửi cho học viên đang học bản cũ.' : '')}"
+                  onsubmit="return confirm(this.dataset.message)">
+                <button type="submit" class="btn btn-success"><i class="bi bi-send me-1" aria-hidden="true"></i>Xuất bản</button>
+            </form>
+        </div>
+    </div>
+</section>

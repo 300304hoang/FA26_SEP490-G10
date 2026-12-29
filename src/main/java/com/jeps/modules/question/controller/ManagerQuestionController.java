@@ -129,6 +129,7 @@ public class ManagerQuestionController {
                 model.addAttribute("children", managerQuestionService.findChildren(id));
             }
             model.addAttribute("usageStats", managerQuestionService.getUsageStats(id));
+            model.addAttribute("contentLocked", managerQuestionService.isLocked(id));
             addOptions(model);
             model.addAttribute("isEdit", true);
             return "pages/manager/question/form";
@@ -304,6 +305,9 @@ public class ManagerQuestionController {
 
     private String formPage(ManagerQuestionForm form, Model model, boolean isEdit) {
         model.addAttribute("questionForm", form);
+        if (isEdit && form.getId() != null) {
+            model.addAttribute("contentLocked", managerQuestionService.isLocked(form.getId()));
+        }
         if (isEdit && form.getId() != null && form.getParentId() == null) {
             model.addAttribute("children", managerQuestionService.findChildren(form.getId()));
         }
