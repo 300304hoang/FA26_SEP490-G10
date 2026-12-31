@@ -65,7 +65,7 @@ public class ManagerCourseController {
                     .map(this::toCourseView).toList();
         } catch (DataAccessException | TransactionException exception) {
             courses = List.of();
-            model.addAttribute("courseError", "Không kết nối được Supabase. Kiểm tra file .env và thông tin Session Pooler rồi tải lại.");
+            model.addAttribute("courseError", "Không tải được danh sách khóa học. Vui lòng thử lại sau.");
         }
         model.addAttribute("courses", courses);
         model.addAttribute("courseCount", courses.size());
@@ -211,7 +211,7 @@ public class ManagerCourseController {
                     shortDescription, description, objectives, prerequisites, targetAudience, thumbnailUrl, imageMode));
         } catch (DataAccessException exception) {
             log.error("Could not create course", exception);
-            redirectAttributes.addFlashAttribute("courseError", "Không thể hoàn tất thao tác thêm khóa học. Kiểm tra log ứng dụng để biết chi tiết.");
+            redirectAttributes.addFlashAttribute("courseError", "Không thể hoàn tất thao tác thêm khóa học. Vui lòng thử lại sau.");
         }
         return "redirect:/manager/courses";
     }
@@ -262,7 +262,7 @@ public class ManagerCourseController {
                     objectives, prerequisites, targetAudience, thumbnailUrl, imageMode));
         } catch (DataAccessException exception) {
             log.error("Could not update course {}", courseId, exception);
-            redirectAttributes.addFlashAttribute("courseError", "Không thể hoàn tất thao tác cập nhật khóa học. Kiểm tra log ứng dụng để biết chi tiết.");
+            redirectAttributes.addFlashAttribute("courseError", "Không thể hoàn tất thao tác cập nhật khóa học. Vui lòng thử lại sau.");
         }
         return "redirect:/manager/courses";
     }
@@ -280,7 +280,7 @@ public class ManagerCourseController {
             redirectAttributes.addFlashAttribute("courseError", exception.getMessage());
         } catch (DataAccessException exception) {
             log.error("Could not transition course {} status", courseId, exception);
-            redirectAttributes.addFlashAttribute("courseError", "Không thể chuyển trạng thái khóa học. Kiểm tra log ứng dụng để biết chi tiết.");
+            redirectAttributes.addFlashAttribute("courseError", "Không thể chuyển trạng thái khóa học. Vui lòng thử lại sau.");
         }
         return "redirect:/manager/courses/" + courseId + "/view";
     }

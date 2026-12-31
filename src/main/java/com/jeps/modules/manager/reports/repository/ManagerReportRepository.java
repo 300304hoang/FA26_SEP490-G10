@@ -1,15 +1,19 @@
 package com.jeps.modules.manager.reports.repository;
 
 import com.jeps.modules.manager.reports.dto.ManagerReportType;
+import com.jeps.common.util.PageLinks;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
 import java.time.LocalDate;
-import java.time.LocalTime;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -17,14 +21,13 @@ import java.util.List;
 public class ManagerReportRepository {
 
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-    private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private final JdbcTemplate jdbcTemplate;
 
     public ManagerReportRepository(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public List<List<String>> findReportRows(ManagerReportType type, LocalDate from, LocalDate to) {
+    public Page<List<Object>> findReportRows(ManagerReportType type, LocalDate from, LocalDate to, Pageable pageable) {
         String dateColumn = type == ManagerReportType.EXAM_RESULTS ? "r.end_time" : "r.registered_at";
         StringBuilder sql = new StringBuilder(type == ManagerReportType.EXAM_RESULTS
                 ? """
@@ -51,41 +54,55 @@ public class ManagerReportRepository {
             parameters.add(Timestamp.from(from.atStartOfDay(VIETNAM_ZONE).toInstant()));
         }
         if (to != null) {
-            conditions.add(dateColumn + " <= ?");
-            parameters.add(Timestamp.from(to.atTime(LocalTime.MAX).atZone(VIETNAM_ZONE).toInstant()));
+            conditions.add(dateColumn + " < ?");
+            parameters.add(Timestamp.from(to.plusDays(1).atStartOfDay(VIETNAM_ZONE).toInstant()));
         }
         if (!conditions.isEmpty()) {
             sql.append(" WHERE ").append(String.join(" AND ", conditions));
         }
-        sql.append(" ORDER BY ").append(dateColumn).append(" DESC NULLS LAST");
+        long total = 0;
+        if (pageable.isPaged()) {
+            total = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM (" + sql + ") filtered",
+                    Long.class, parameters.toArray());
+            int size = pageable.getPageSize();
+            pageable = PageRequest.of(PageLinks.clamp(pageable.getPageNumber(), size, total), size);
+        }
+        sql.append(" ORDER BY ").append(dateColumn).append(" DESC NULLS LAST")
+                .append(type == ManagerReportType.EXAM_RESULTS ? ", r.result_id DESC" : ", r.user_id, r.course_id");
+        if (pageable.isPaged()) {
+            sql.append(" LIMIT ? OFFSET ?");
+            parameters.add(pageable.getPageSize());
+            parameters.add(pageable.getOffset());
+        }
 
-        RowMapper<List<String>> rowMapper = type == ManagerReportType.EXAM_RESULTS
+        RowMapper<List<Object>> rowMapper = type == ManagerReportType.EXAM_RESULTS
                 ? (rs, rowNum) -> List.of(
                         value(rs.getString("user_id")),
                         value(rs.getString("learner_name")),
                         value(rs.getString("report_name")),
                         value(rs.getString("level")),
-                        value(rs.getString("total_score")),
-                        value(rs.getString("percentage")),
+                        value(rs.getBigDecimal("total_score")),
+                        value(rs.getBigDecimal("percentage")),
                         rs.getBoolean("passed_status") ? "Đạt" : "Chưa đạt",
-                        formatDate(rs.getTimestamp("report_date")))
+                        localDate(rs.getTimestamp("report_date")))
                 : (rs, rowNum) -> List.of(
                         value(rs.getString("user_id")),
                         value(rs.getString("learner_name")),
                         value(rs.getString("report_name")),
                         value(rs.getString("level")),
-                        value(rs.getString("progress_percent")),
+                        value(rs.getBigDecimal("progress_percent")),
                         value(rs.getString("status")),
-                        formatDate(rs.getTimestamp("report_date")));
+                        localDate(rs.getTimestamp("report_date")));
 
-        return jdbcTemplate.query(sql.toString(), rowMapper, parameters.toArray());
+        var rows = jdbcTemplate.query(sql.toString(), rowMapper, parameters.toArray());
+        return pageable.isPaged() ? new PageImpl<>(rows, pageable, total) : new PageImpl<>(rows);
     }
 
-    private String value(String value) {
+    private Object value(Object value) {
         return value == null ? "" : value;
     }
 
-    private String formatDate(Timestamp value) {
-        return value == null ? "" : value.toInstant().atZone(VIETNAM_ZONE).format(DATE_TIME_FORMATTER);
+    private Object localDate(Timestamp value) {
+        return value == null ? "" : LocalDateTime.ofInstant(value.toInstant(), VIETNAM_ZONE);
     }
 }

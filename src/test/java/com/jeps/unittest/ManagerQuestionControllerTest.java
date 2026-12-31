@@ -295,4 +295,25 @@ class ManagerQuestionControllerTest {
         mvc.perform(get(LIST)).andExpect(view().name("pages/manager/question/list"))
                 .andExpect(model().attribute("questionCount", 125L));
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void editPageWarnsWhenQuestionIsInTakenExam(boolean taken) throws Exception {
+        stored(1, "MULTI_CHOICE");
+        when(service.isInTakenExam(1L)).thenReturn(taken);
+        var result = mvc.perform(get("/manager/questions/1/edit")).andReturn();
+        var resolver = new org.thymeleaf.templateresolver.ClassLoaderTemplateResolver();
+        resolver.setPrefix("templates/");
+        resolver.setSuffix(".html");
+        resolver.setCharacterEncoding("UTF-8");
+        var engine = new org.thymeleaf.spring6.SpringTemplateEngine();
+        engine.setTemplateResolver(resolver);
+        var exchange = org.thymeleaf.web.servlet.JakartaServletWebApplication
+                .buildApplication(result.getRequest().getServletContext())
+                .buildExchange(result.getRequest(), result.getResponse());
+        var context = new org.thymeleaf.context.WebContext(exchange);
+        context.setVariables(result.getModelAndView().getModel());
+        String html = engine.process("pages/manager/question/form", java.util.Set.of("div.alert-warning"), context);
+        assertThat(html.contains(ManagerQuestionService.TAKEN_MESSAGE)).isEqualTo(taken);
+    }
 }

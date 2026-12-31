@@ -9,13 +9,10 @@
         </div>
         <div class="d-flex gap-2">
             <a class="btn btn-outline-secondary" th:href="@{/manager/questions}">Quay lại</a>
-            <form th:if="${isEdit}" method="post" th:action="@{/manager/questions/{id}/delete(id=${questionForm.id})}"
-                  onsubmit="return confirm('Bạn có chắc muốn xóa câu hỏi này? Hành động này không thể hoàn tác.');" style="display:inline;">
-                <button class="btn btn-outline-danger" type="submit"><i class="bi bi-trash me-1"></i>Xóa</button>
-            </form>
         </div>
     </div>
     <div class="alert alert-danger" th:if="${questionError}" th:text="${questionError}"></div>
+    <div class="alert alert-warning" th:if="${inTakenExam == true && questionError == null}" th:text="${T(com.jeps.modules.question.service.ManagerQuestionService).TAKEN_MESSAGE}"></div>
 
     <!-- Thống kê sử dụng (chỉ khi sửa) -->
     <div th:if="${isEdit && usageStats != null}" class="kotoba-card p-3 mb-3">

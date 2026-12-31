@@ -17,7 +17,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -44,20 +43,17 @@ class ManagerPersonalDeckTest {
     }
 
     @Test
-    void officialTotalsAndStudentNamesAreSeparate() throws Exception {
+    void onlyOfficialDecksAreListed() throws Exception {
+        assertThat(new ManagerFlashcardRepository(db).findDecks()).hasSize(3);
         mvc.perform(get("/manager/flashcards"))
                 .andExpect(model().attribute("flashcardSetCount", 3))
                 .andExpect(model().attribute("flashcardCount", 3))
-                .andExpect(model().attribute("personalSets", hasSize(2)))
-                .andExpect(model().attribute("personalSets", hasItem(hasProperty("creatorName", is("Nguyễn An")))))
-                .andExpect(model().attribute("personalSets", hasItem(hasProperty("creatorName", is("Không xác định")))));
+                .andExpect(model().attributeDoesNotExist("personalSets"));
     }
 
     @Test
-    void viewPersonalDeckWithoutEditForm() throws Exception {
-        mvc.perform(get("/manager/flashcards/sets/1/view")).andExpect(status().isOk())
-                .andExpect(model().attribute("personalCards", hasSize(2)))
-                .andExpect(model().attributeDoesNotExist("flashcardSetForm"));
+    void personalDeckViewIsUnavailable() throws Exception {
+        mvc.perform(get("/manager/flashcards/sets/1/view")).andExpect(status().isNotFound());
     }
 
     @ParameterizedTest

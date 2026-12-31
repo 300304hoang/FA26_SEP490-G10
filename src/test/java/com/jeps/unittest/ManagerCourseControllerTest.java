@@ -152,7 +152,7 @@ class ManagerCourseControllerTest {
         mvc.perform(get("/manager/courses")).andExpect(view().name(LIST))
                 .andExpect(model().attribute("courses", empty()))
                 .andExpect(model().attribute("courseError",
-                        "Không kết nối được Supabase. Kiểm tra file .env và thông tin Session Pooler rồi tải lại."));
+                        "Không tải được danh sách khóa học. Vui lòng thử lại sau."));
     }
 
     @Test

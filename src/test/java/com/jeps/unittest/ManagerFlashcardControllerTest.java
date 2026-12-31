@@ -129,7 +129,7 @@ class ManagerFlashcardControllerTest {
         when(service.findFlashcardDecks()).thenThrow(new DataAccessResourceFailureException("db"));
         MvcResult r = mvc.perform(get("/manager/flashcards")).andExpect(view().name(LIST_VIEW))
                 .andExpect(model().attribute("flashcardSets", hasSize(0))).andExpect(model().attribute("flashcardListAvailable", false))
-                .andExpect(model().attribute("flashcardError", org.hamcrest.Matchers.containsString("Không đọc được bảng flashcards")))
+                .andExpect(model().attribute("flashcardError", "Không thể tải danh sách bộ thẻ. Vui lòng thử lại sau."))
                 .andReturn();
         assertThat(r.getModelAndView().getModel().get("flashcardCount")).isNull();
     }

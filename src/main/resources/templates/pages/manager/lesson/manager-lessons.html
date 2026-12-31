@@ -255,7 +255,7 @@
                             </a>
                         </li>
                         <li th:if="${#lists.isEmpty(courses)}">
-                            <span class="dropdown-item-text text-muted small">Chưa có khóa học trong database.</span>
+                            <span class="dropdown-item-text text-muted small">Chưa có khóa học.</span>
                         </li>
                     </ul>
                 </div>
@@ -631,7 +631,7 @@
                 </div>
             </div>
             <p class="manager-no-course-lessons" th:if="${#lists.isEmpty(chapterGroups)}">Khóa học này hiện chưa có bài
-                học trong database. Tạo chương rồi thêm bài học vào chương đó.</p>
+                học. Tạo chương rồi thêm bài học vào chương đó.</p>
             <article class="manager-chapter" th:each="chapter, chapterStat : ${chapterGroups}"
                 th:with="examChapter=${examChapters.get(chapter.name)}">
                 <header class="manager-chapter-head" th:classappend="${chapterStat.odd} ? 'is-blue' : 'is-green'"

@@ -267,7 +267,7 @@ class ManagerLessonControllerFlowTest {
     // @T Abnormal
     // @P lessonService.createOther throws DataAccessException with no message
     // @I courseId=1, skillType=OTHER, title="Ôn tập"
-    // @E Return: redirect:/manager/lessons?modal=new&courseId=1&skill=OTHER; flash lessonError="Không lưu được bài học: database từ chối dữ liệu."
+    // @E Return: redirect:/manager/lessons?modal=new&courseId=1&skill=OTHER; flash lessonError="Không lưu được bài học. Vui lòng thử lại sau."
     // @E Log Message: "Lesson database operation failed: null"
     @Test
     @DisplayName("UTC_MLC_035 Other lesson database error without message")
@@ -275,7 +275,7 @@ class ManagerLessonControllerFlowTest {
         when(lessonService.createOther(anyLong(), any())).thenThrow(new DataAccessResourceFailureException(null));
         mvc.perform(post("/manager/lessons").param("durationMinutes", "30").param("courseId", "1").param("skillType", "OTHER").param("title", "Ôn tập"))
                 .andExpect(redirectedUrl("/manager/lessons?modal=new&courseId=1&skill=OTHER"))
-                .andExpect(flash().attribute("lessonError", "Không lưu được bài học: database từ chối dữ liệu."));
+                .andExpect(flash().attribute("lessonError", "Không lưu được bài học. Vui lòng thử lại sau."));
     }
 
     // @G create(MultiValueMap params, List<MultipartFile> questionAudioFile, RedirectAttributes)
@@ -408,14 +408,14 @@ class ManagerLessonControllerFlowTest {
     // @T Abnormal
     // @P Lesson #100 is created, then saving its details throws DataAccessException("db down")
     // @I VOCABULARY lesson "Từ vựng 1", word=学生
-    // @E Return: redirect:/manager/lessons?modal=new&courseId=1&skill=VOCABULARY; lesson #100 is deleted again; flash lessonError="Không lưu được bài học: db down"
+    // @E Return: redirect:/manager/lessons?modal=new&courseId=1&skill=VOCABULARY; lesson #100 is deleted again; flash lessonError="Không lưu được bài học. Vui lòng thử lại sau."
     @Test
     @DisplayName("UTC_MLC_043 details fail after lesson created")
     void UTC_MLC_043() throws Exception {
         doThrow(dbDown()).when(detailService).save(anyLong(), any(), any(), any(), anyBoolean(), any());
         mvc.perform(lessonForm("/manager/lessons", "Từ vựng 1", "VOCABULARY").param("word", "学生"))
                 .andExpect(redirectedUrl("/manager/lessons?modal=new&courseId=1&skill=VOCABULARY"))
-                .andExpect(flash().attribute("lessonError", "Không lưu được bài học: db down"));
+                .andExpect(flash().attribute("lessonError", "Không lưu được bài học. Vui lòng thử lại sau."));
         verify(lessonService).delete(100L);
     }
 
@@ -599,7 +599,7 @@ class ManagerLessonControllerFlowTest {
     // @T Abnormal
     // @P Lesson #10 (VOCABULARY) exists; lessonService.update throws DataAccessException("db down")
     // @I POST /manager/lessons/10: courseId=1, title="Từ vựng", skillType=VOCABULARY
-    // @E Return: redirect:/manager/lessons?edit=10&courseId=1&skill=VOCABULARY; flash lessonError="Không lưu được bài học: db down"; retainedForm keeps title
+    // @E Return: redirect:/manager/lessons?edit=10&courseId=1&skill=VOCABULARY; flash lessonError="Không lưu được bài học. Vui lòng thử lại sau."; retainedForm keeps title
     @Test
     @DisplayName("UTC_MLC_055 update database error")
     void UTC_MLC_055() throws Exception {
@@ -607,7 +607,7 @@ class ManagerLessonControllerFlowTest {
         doThrow(dbDown()).when(lessonService).update(anyLong(), any());
         MvcResult r = mvc.perform(lessonForm("/manager/lessons/10", "Từ vựng", "VOCABULARY"))
                 .andExpect(redirectedUrl("/manager/lessons?edit=10&courseId=1&skill=VOCABULARY"))
-                .andExpect(flash().attribute("lessonError", "Không lưu được bài học: db down")).andReturn();
+                .andExpect(flash().attribute("lessonError", "Không lưu được bài học. Vui lòng thử lại sau.")).andReturn();
         assertThat(retained(r)).containsEntry("title", "Từ vựng");
     }
 
@@ -681,21 +681,21 @@ class ManagerLessonControllerFlowTest {
     // @T Abnormal
     // @P lessonService.delete throws DataAccessException("db down")
     // @I POST /manager/lessons/10/delete, courseId=1
-    // @E Return: redirect:/manager/lessons?courseId=1; flash lessonError="Không xoá được bài học: db down"
+    // @E Return: redirect:/manager/lessons?courseId=1; flash lessonError="Không xoá được bài học. Vui lòng thử lại sau."
     @Test
     @DisplayName("UTC_MLC_062 delete database error")
     void UTC_MLC_062() throws Exception {
         doThrow(dbDown()).when(lessonService).delete(10L);
         mvc.perform(post("/manager/lessons/10/delete").param("courseId", "1"))
                 .andExpect(redirectedUrl("/manager/lessons?courseId=1"))
-                .andExpect(flash().attribute("lessonError", "Không xoá được bài học: db down"));
+                .andExpect(flash().attribute("lessonError", "Không xoá được bài học. Vui lòng thử lại sau."));
     }
 
     // @G changeStatus(long lessonId, String status, Long courseId, String skill, Long detailId, RedirectAttributes)
     // @T Abnormal
     // @P lessonService.changeStatus throws DataAccessException("db down")
     // @I POST /manager/lessons/10/status, status=ACTIVE, courseId=1, skill=VOCABULARY, detailId=10
-    // @E Return: redirect:/manager/lessons?courseId=1&skill=VOCABULARY&detailId=10; flash lessonError="Không đổi được trạng thái bài học: db down"
+    // @E Return: redirect:/manager/lessons?courseId=1&skill=VOCABULARY&detailId=10; flash lessonError="Không đổi được trạng thái bài học. Vui lòng thử lại sau."
     @Test
     @DisplayName("UTC_MLC_065 status database error keeps detail open")
     void UTC_MLC_065() throws Exception {
@@ -703,7 +703,7 @@ class ManagerLessonControllerFlowTest {
         mvc.perform(post("/manager/lessons/10/status").param("status", "ACTIVE").param("courseId", "1").param("skill", "VOCABULARY")
                         .param("detailId", "10"))
                 .andExpect(redirectedUrl("/manager/lessons?courseId=1&skill=VOCABULARY&detailId=10"))
-                .andExpect(flash().attribute("lessonError", "Không đổi được trạng thái bài học: db down"));
+                .andExpect(flash().attribute("lessonError", "Không đổi được trạng thái bài học. Vui lòng thử lại sau."));
     }
 
     // ───────────── move / reorder ─────────────
@@ -740,16 +740,16 @@ class ManagerLessonControllerFlowTest {
     // @T Abnormal
     // @P moveInColumn throws DataAccessException("db down")
     // @I (1) AJAX POST /manager/lessons/10/move; (2) normal POST with courseId=1
-    // @E Return: (1) HTTP 500 JSON message "Không đổi được thứ tự: db down"; (2) redirect:/manager/lessons?courseId=1 with flash lessonError "Không đổi được thứ tự: db down"
+    // @E Return: (1) HTTP 500 JSON message "Không đổi được thứ tự. Vui lòng thử lại sau."; (2) redirect:/manager/lessons?courseId=1 with flash lessonError "Không đổi được thứ tự. Vui lòng thử lại sau."
     @Test
     @DisplayName("UTC_MLC_073 move database error")
     void UTC_MLC_073() throws Exception {
         when(lessonService.moveInColumn(anyLong(), anyInt(), any(), any())).thenThrow(dbDown());
         mvc.perform(ajax(post("/manager/lessons/10/move")))
-                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.message").value("Không đổi được thứ tự: db down"));
+                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.message").value("Không đổi được thứ tự. Vui lòng thử lại sau."));
         mvc.perform(post("/manager/lessons/10/move").param("courseId", "1"))
                 .andExpect(redirectedUrl("/manager/lessons?courseId=1"))
-                .andExpect(flash().attribute("lessonError", "Không đổi được thứ tự: db down"));
+                .andExpect(flash().attribute("lessonError", "Không đổi được thứ tự. Vui lòng thử lại sau."));
     }
 
     // @G reorder(Long courseId, String skill, String chapter, String column, String ids, HttpServletRequest, RedirectAttributes)
@@ -826,16 +826,16 @@ class ManagerLessonControllerFlowTest {
     // @T Abnormal
     // @P saveOrder throws DataAccessException("db down")
     // @I (1) AJAX POST /manager/lessons/reorder, courseId=1, ids=10; (2) the same as a normal POST
-    // @E Return: (1) HTTP 500 JSON message "Không lưu được thứ tự: db down"; (2) redirect:/manager/lessons?courseId=1 with that flash lessonError
+    // @E Return: (1) HTTP 500 JSON message "Không lưu được thứ tự. Vui lòng thử lại sau."; (2) redirect:/manager/lessons?courseId=1 with that flash lessonError
     @Test
     @DisplayName("UTC_MLC_081 reorder database error")
     void UTC_MLC_081() throws Exception {
         doThrow(dbDown()).when(lessonService).saveOrder(anyLong(), any(), any());
         mvc.perform(ajax(post("/manager/lessons/reorder")).param("courseId", "1").param("ids", "10"))
-                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.message").value("Không lưu được thứ tự: db down"));
+                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.message").value("Không lưu được thứ tự. Vui lòng thử lại sau."));
         mvc.perform(post("/manager/lessons/reorder").param("courseId", "1").param("ids", "10"))
                 .andExpect(redirectedUrl("/manager/lessons?courseId=1"))
-                .andExpect(flash().attribute("lessonError", "Không lưu được thứ tự: db down"));
+                .andExpect(flash().attribute("lessonError", "Không lưu được thứ tự. Vui lòng thử lại sau."));
     }
 
     // ───────────── chapters ─────────────
@@ -903,21 +903,21 @@ class ManagerLessonControllerFlowTest {
     // @T Abnormal
     // @P lessonService.deleteSection throws DataAccessException("db down")
     // @I POST /manager/lessons/sections/delete, courseId=1, sectionName="Chapter 1"
-    // @E Return: redirect:/manager/lessons?courseId=1; flash lessonError="Không xóa được chương: db down"
+    // @E Return: redirect:/manager/lessons?courseId=1; flash lessonError="Không xóa được chương. Vui lòng thử lại sau."
     @Test
     @DisplayName("UTC_MLC_029 delete chapter database error")
     void UTC_MLC_029() throws Exception {
         doThrow(dbDown()).when(lessonService).deleteSection(anyLong(), anyString());
         mvc.perform(post("/manager/lessons/sections/delete").param("courseId", "1").param("sectionName", "Chapter 1"))
                 .andExpect(redirectedUrl("/manager/lessons?courseId=1"))
-                .andExpect(flash().attribute("lessonError", "Không xóa được chương: db down"));
+                .andExpect(flash().attribute("lessonError", "Không xóa được chương. Vui lòng thử lại sau."));
     }
 
     // @G moveSection(Long courseId, String sectionName, String direction, RedirectAttributes)
     // @T Abnormal
     // @P (1) moveSection throws IllegalArgumentException("Không tìm thấy chương."); (2) moveSection throws DataAccessException("db down")
     // @I POST /manager/lessons/sections/move, courseId=1, sectionName="Chapter 1", direction=down
-    // @E Return: redirect:/manager/lessons?courseId=1; flash lessonError (1) "Không tìm thấy chương." (2) "Không di chuyển được chương: db down"
+    // @E Return: redirect:/manager/lessons?courseId=1; flash lessonError (1) "Không tìm thấy chương." (2) "Không di chuyển được chương. Vui lòng thử lại sau."
     @Test
     @DisplayName("UTC_MLC_084 move chapter errors")
     void UTC_MLC_084() throws Exception {
@@ -926,7 +926,7 @@ class ManagerLessonControllerFlowTest {
         mvc.perform(post("/manager/lessons/sections/move").param("courseId", "1").param("sectionName", "Chapter 1").param("direction", "down"))
                 .andExpect(redirectedUrl("/manager/lessons?courseId=1")).andExpect(flash().attribute("lessonError", "Không tìm thấy chương."));
         mvc.perform(post("/manager/lessons/sections/move").param("courseId", "1").param("sectionName", "Chapter 1").param("direction", "down"))
-                .andExpect(flash().attribute("lessonError", "Không di chuyển được chương: db down"));
+                .andExpect(flash().attribute("lessonError", "Không di chuyển được chương. Vui lòng thử lại sau."));
         verify(lessonService, org.mockito.Mockito.times(2)).moveSection(1L, "Chapter 1", 1);
     }
 
@@ -936,14 +936,14 @@ class ManagerLessonControllerFlowTest {
     // @T Abnormal
     // @P Reading the courses table throws DataAccessException
     // @I GET /manager/lessons
-    // @E Return: view manager-lessons; courses=[], selectedCourse=null, courseLessonCount=0, loadError="Không kết nối được Supabase. Kiểm tra host, port, username và password trong cấu hình kết nối rồi tải lại."
+    // @E Return: view manager-lessons; courses=[], selectedCourse=null, courseLessonCount=0, loadError="Không tải được danh sách khóa học. Vui lòng thử lại sau."
     @Test
     @DisplayName("UTC_MLC_003 workspace when courses cannot be read")
     void UTC_MLC_003() throws Exception {
         when(courseService.findCourses()).thenThrow(dbDown());
         MvcResult r = mvc.perform(get("/manager/lessons")).andExpect(view().name(VIEW)).andReturn();
         assertThat(model(r)).containsEntry("courses", List.of()).containsEntry("selectedCourse", null).containsEntry("courseLessonCount", 0)
-                .containsEntry("loadError", "Không kết nối được Supabase. Kiểm tra host, port, username và password trong cấu hình kết nối rồi tải lại.");
+                .containsEntry("loadError", "Không tải được danh sách khóa học. Vui lòng thử lại sau.");
         verify(lessonService, never()).findLessons(anyLong());
     }
 
@@ -967,13 +967,13 @@ class ManagerLessonControllerFlowTest {
     // @T Abnormal
     // @P Reading lessons of course #1 throws DataAccessException
     // @I GET /manager/lessons?courseId=1
-    // @E Return: view manager-lessons; loadError="Không đọc được danh sách bài học từ database."; courseLessonCount=0
+    // @E Return: view manager-lessons; loadError="Không tải được danh sách bài học. Vui lòng thử lại sau."; courseLessonCount=0
     @Test
     @DisplayName("UTC_MLC_005 workspace when lessons cannot be read")
     void UTC_MLC_005() throws Exception {
         when(lessonService.findLessons(1L)).thenThrow(dbDown());
         MvcResult r = mvc.perform(get("/manager/lessons").param("courseId", "1")).andExpect(view().name(VIEW)).andReturn();
-        assertThat(model(r)).containsEntry("loadError", "Không đọc được danh sách bài học từ database.").containsEntry("courseLessonCount", 0);
+        assertThat(model(r)).containsEntry("loadError", "Không tải được danh sách bài học. Vui lòng thử lại sau.").containsEntry("courseLessonCount", 0);
     }
 
     // @G workspace(courseId, skill, search, filters, edit, modal, tab, entryId, q, level, sectionName, detailId, sort, Model, HttpServletRequest, draftChapterNames)

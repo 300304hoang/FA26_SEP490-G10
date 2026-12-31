@@ -132,6 +132,17 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
             """, nativeQuery = true)
     long countActiveQuizUsages(@Param("questionId") Long questionId);
 
+    /** True when the question, or a child of this passage, is in an exam a learner has started or submitted. */
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM exam_questions eq
+                JOIN questions q ON q.id = eq.question_id
+                WHERE (q.id = :questionId OR q.parent_id = :questionId)
+                  AND (EXISTS (SELECT 1 FROM attempts a WHERE a.exam_id = eq.exam_id)
+                    OR EXISTS (SELECT 1 FROM exam_results r WHERE r.exam_id = eq.exam_id)))
+            """, nativeQuery = true)
+    boolean isInTakenExam(@Param("questionId") Long questionId);
+
     @Query(value = "SELECT EXISTS (SELECT 1 FROM exam_questions WHERE question_id = :questionId UNION SELECT 1 FROM quiz_questions WHERE question_id = :questionId)", nativeQuery = true)
     boolean isUsedAnywhere(@Param("questionId") Long questionId);
 

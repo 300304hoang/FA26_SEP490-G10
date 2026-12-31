@@ -259,7 +259,7 @@ public class QuestionImportService {
             lines.add("- Phải nhập đủ số câu còn thiếu của cả ba phần, đúng cấp độ đề. Không tính dòng PASSAGE.");
             lines.add("- Không cần nhập điểm: điểm được quy đổi tự động theo phần, thang 180 điểm như JLPT.");
             lines.add("- Khi import vào đề thi, cột status bị bỏ qua: câu hỏi được lưu ACTIVE vào ngân hàng và gắn luôn vào đề.");
-            lines.add("- Để lưu audio vào database cùng câu hỏi, tạo file ZIP gồm questions.xlsx và thư mục audio/ chứa file nghe. Cột audio_url ghi tên file, ví dụ listening-01.mp3; bài nghe PASSAGE và câu hỏi con dùng cùng tên file.");
+            lines.add("- Để lưu audio cùng câu hỏi, tạo file ZIP gồm questions.xlsx và thư mục audio/ chứa file nghe. Cột audio_url ghi tên file, ví dụ listening-01.mp3; bài nghe PASSAGE và câu hỏi con dùng cùng tên file.");
         } else {
             lines.add("");
             lines.add("- status: DRAFT (mặc định) | ACTIVE | ARCHIVED. Khi import vào quiz, cột status bị bỏ qua: câu hỏi được lưu ACTIVE và gắn luôn vào quiz.");

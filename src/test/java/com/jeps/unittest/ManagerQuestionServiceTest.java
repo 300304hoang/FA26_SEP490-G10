@@ -719,4 +719,36 @@ class ManagerQuestionServiceTest {
         service.create(listening);
         verify(questions, never()).findImportedKeys(any());
     }
+
+    private void lockedWhenTaken(Question q, java.util.function.Consumer<ManagerQuestionForm> change) {
+        when(questions.isInTakenExam(q.getId())).thenReturn(true);
+        var form = service.toForm(q);
+        change.accept(form);
+        assertThatThrownBy(() -> service.update(q.getId(), form)).hasMessage(ManagerQuestionService.TAKEN_MESSAGE);
+        verify(questions, never()).save(any());
+    }
+
+    @Test
+    void questionInTakenExamCannotChangeWhatLearnersSee() {
+        bankQuestion(null);
+        lockedWhenTaken(storedChoice(), f -> f.setContent("Khác"));
+        lockedWhenTaken(storedChoice(), f -> f.setOptionA("Khác"));
+        lockedWhenTaken(storedChoice(), f -> f.setAnswerKeys(List.of("B")));
+        Question passage = stored(2, "PASSAGE", "DRAFT");
+        passage.setAudioUrl("/audio/questions/1");
+        lockedWhenTaken(passage, f -> f.setContent("Khác"));
+        lockedWhenTaken(passage, f -> f.setAudioUrl("/audio/questions/2"));
+    }
+
+    @Test
+    void questionInTakenExamStillAllowsExplanationAndIgnoresBrowserLineBreaks() {
+        bankQuestion(null);
+        Question q = storedChoice();
+        q.setContent("Dòng 1\nDòng 2");
+        when(questions.isInTakenExam(1L)).thenReturn(true);
+        var form = service.toForm(q);
+        form.setContent("Dòng 1\r\nDòng 2");
+        form.setExplanation("Mới");
+        assertThat(service.update(1, form).getExplanation()).isEqualTo("Mới");
+    }
 }

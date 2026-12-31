@@ -3,6 +3,7 @@ package com.jeps.modules.manager.reports.service;
 import com.jeps.modules.manager.reports.dto.ManagerReportData;
 import com.jeps.modules.manager.reports.dto.ManagerReportType;
 import com.jeps.modules.manager.reports.repository.ManagerReportRepository;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -16,9 +17,9 @@ public class ManagerReportService {
         this.reportRepository = reportRepository;
     }
 
-    public ManagerReportData getReport(String reportType, LocalDate from, LocalDate to) {
+    public ManagerReportData getReport(String reportType, LocalDate from, LocalDate to, Pageable pageable) {
         ManagerReportType type = ManagerReportType.from(reportType);
         return new ManagerReportData(type.value(), type.label(), type.headers(),
-                reportRepository.findReportRows(type, from, to));
+                reportRepository.findReportRows(type, from, to, pageable));
     }
 }

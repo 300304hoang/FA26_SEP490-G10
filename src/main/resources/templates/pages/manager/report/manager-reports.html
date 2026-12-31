@@ -44,7 +44,7 @@
                     <input type="hidden" name="from" th:value="${from}">
                     <input type="hidden" name="to" th:value="${to}">
                     <button type="submit" class="btn btn-outline-success">
-                        <i class="bi bi-download me-1"></i>Xuất báo cáo CSV
+                        <i class="bi bi-download me-1"></i>Xuất báo cáo Excel (.xlsx)
                     </button>
                 </form>
             </div>
@@ -55,7 +55,7 @@
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <h5 class="fw-bold mb-0" th:text="${report.title()}">Báo cáo</h5>
                     <span class="badge rounded-pill text-bg-light"
-                          th:text="${#lists.size(report.rows()) + ' bản ghi'}">0 bản ghi</span>
+                          th:text="${(reportPage == null ? 0 : reportPage.totalElements) + ' bản ghi'}">0 bản ghi</span>
                 </div>
             </div>
             <div class="card-body p-0">
@@ -68,7 +68,8 @@
                         </thead>
                         <tbody>
                             <tr th:each="row : ${report.rows()}">
-                                <td class="px-3 text-nowrap" th:each="value : ${row}" th:text="${value}"></td>
+                                <td class="px-3 text-nowrap" th:each="value, col : ${row}"
+                                    th:text="${col.last and value != '' ? #temporals.format(value, 'dd/MM/yyyy HH:mm') : value}"></td>
                             </tr>
                             <tr th:if="${#lists.isEmpty(report.rows())}">
                                 <td class="text-center text-muted py-5"
@@ -80,6 +81,7 @@
                     </table>
                 </div>
             </div>
+            <div th:replace="~{fragments/components/pagination :: pagination(${reportPage}, ${pageUrl})}"></div>
         </section>
     </div>
 </div>

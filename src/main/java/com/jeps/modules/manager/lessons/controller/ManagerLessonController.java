@@ -158,7 +158,7 @@ public class ManagerLessonController {
         } catch (DataAccessException | TransactionException exception) {
             log.error("Could not read the courses table", exception);
             courses = List.of();
-            model.addAttribute("loadError", "Không kết nối được Supabase. Kiểm tra host, port, username và password trong cấu hình kết nối rồi tải lại.");
+            model.addAttribute("loadError", "Không tải được danh sách khóa học. Vui lòng thử lại sau.");
         }
         model.addAttribute("courses", courses);
         final List<CourseOption> availableCourses = courses;
@@ -191,7 +191,7 @@ public class ManagerLessonController {
                 courseLessons = lessonService.findLessons(selectedCourseId);
             } catch (DataAccessException | TransactionException exception) {
                 log.error("Could not read lessons of course {}", selectedCourseId, exception);
-                model.addAttribute("loadError", "Không đọc được danh sách bài học từ database.");
+                model.addAttribute("loadError", "Không tải được danh sách bài học. Vui lòng thử lại sau.");
             }
         }
         final List<LessonRow> allLessons = courseLessons;
@@ -614,7 +614,7 @@ public class ManagerLessonController {
         } catch (IllegalArgumentException exception) {
             redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
         } catch (DataAccessException exception) {
-            redirectAttributes.addFlashAttribute("lessonError", "Không xóa được chương: " + describe(exception));
+            redirectAttributes.addFlashAttribute("lessonError", "Không xóa được chương. " + describe(exception));
         }
         redirectAttributes.addAttribute("courseId", courseId);
         return REDIRECT;
@@ -643,7 +643,7 @@ public class ManagerLessonController {
         } catch (IllegalArgumentException exception) {
             redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
         } catch (DataAccessException exception) {
-            redirectAttributes.addFlashAttribute("lessonError", "Không di chuyển được chương: " + describe(exception));
+            redirectAttributes.addFlashAttribute("lessonError", "Không di chuyển được chương. " + describe(exception));
         }
         redirectAttributes.addAttribute("courseId", courseId);
         return REDIRECT;
@@ -689,7 +689,7 @@ public class ManagerLessonController {
             redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
         } catch (DataAccessException exception) {
             log.error("Could not assign {} exam {} to course {}", examType, examId, courseId, exception);
-            redirectAttributes.addFlashAttribute("lessonError", "Không gắn được đề thi: " + describe(exception));
+            redirectAttributes.addFlashAttribute("lessonError", "Không gắn được đề thi. " + describe(exception));
         }
         redirectAttributes.addAttribute("courseId", courseId);
         return REDIRECT;
@@ -734,7 +734,7 @@ public class ManagerLessonController {
                 redirectAttributes.addAttribute("modal", "new");
             } catch (DataAccessException exception) {
                 deleteQuietly(createdLessonId);
-                redirectAttributes.addFlashAttribute("lessonError", "Không lưu được bài học: " + describe(exception));
+                redirectAttributes.addFlashAttribute("lessonError", "Không lưu được bài học. " + describe(exception));
                 redirectAttributes.addFlashAttribute("retainedForm", reconstructFormFromParams(null, params));
                 redirectAttributes.addAttribute("modal", "new");
             }
@@ -784,7 +784,7 @@ public class ManagerLessonController {
             redirectAttributes.addAttribute("modal", "new");
         } catch (DataAccessException exception) {
             deleteQuietly(createdLessonId);
-            redirectAttributes.addFlashAttribute("lessonError", "Không lưu được bài học: " + describe(exception));
+            redirectAttributes.addFlashAttribute("lessonError", "Không lưu được bài học. " + describe(exception));
             redirectAttributes.addFlashAttribute("retainedForm", reconstructFormFromParams(skill, params));
             redirectAttributes.addAttribute("modal", "new");
         } catch (java.io.IOException exception) {
@@ -871,7 +871,7 @@ public class ManagerLessonController {
             redirectAttributes.addFlashAttribute("retainedForm", reconstructFormFromParams(resolvedSkill, params));
             redirectAttributes.addAttribute("edit", lessonId);
         } catch (DataAccessException exception) {
-            redirectAttributes.addFlashAttribute("lessonError", "Không lưu được bài học: " + describe(exception));
+            redirectAttributes.addFlashAttribute("lessonError", "Không lưu được bài học. " + describe(exception));
             redirectAttributes.addFlashAttribute("retainedForm", reconstructFormFromParams(resolvedSkill, params));
             redirectAttributes.addAttribute("edit", lessonId);
         } catch (java.io.IOException exception) {
@@ -899,7 +899,7 @@ public class ManagerLessonController {
         } catch (IllegalArgumentException exception) {
             redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
         } catch (DataAccessException exception) {
-            redirectAttributes.addFlashAttribute("lessonError", "Không xoá được bài học: " + describe(exception));
+            redirectAttributes.addFlashAttribute("lessonError", "Không xoá được bài học. " + describe(exception));
         }
         return redirectToWorkspace(courseId, skill, redirectAttributes);
     }
@@ -926,7 +926,7 @@ public class ManagerLessonController {
             redirectAttributes.addFlashAttribute("lessonError", exception.getMessage());
         } catch (DataAccessException exception) {
             redirectAttributes.addFlashAttribute("lessonError",
-                    "Không đổi được trạng thái bài học: " + describe(exception));
+                    "Không đổi được trạng thái bài học. " + describe(exception));
         }
         String destination = redirectToWorkspace(courseId, skill, redirectAttributes);
         if (detailId != null) redirectAttributes.addAttribute("detailId", detailId);
@@ -1006,9 +1006,9 @@ public class ManagerLessonController {
             if (isAjax) {
                 return ResponseEntity.internalServerError().body(Map.of(
                         "success", false,
-                        "message", "Không đổi được thứ tự: " + describe(exception)));
+                        "message", "Không đổi được thứ tự. " + describe(exception)));
             }
-            redirectAttributes.addFlashAttribute("lessonError", "Không đổi được thứ tự: " + describe(exception));
+            redirectAttributes.addFlashAttribute("lessonError", "Không đổi được thứ tự. " + describe(exception));
         }
         return redirectToWorkspace(courseId, skill, redirectAttributes);
     }
@@ -1072,9 +1072,9 @@ public class ManagerLessonController {
             if (isAjax) {
                 return ResponseEntity.internalServerError().body(Map.of(
                         "success", false,
-                        "message", "Không lưu được thứ tự: " + describe(exception)));
+                        "message", "Không lưu được thứ tự. " + describe(exception)));
             }
-            redirectAttributes.addFlashAttribute("lessonError", "Không lưu được thứ tự: " + describe(exception));
+            redirectAttributes.addFlashAttribute("lessonError", "Không lưu được thứ tự. " + describe(exception));
         }
         return redirectToWorkspace(courseId, skill, redirectAttributes);
     }
@@ -1525,13 +1525,13 @@ public class ManagerLessonController {
     }
 
     /**
-     * Lấy thông báo lỗi gốc từ lỗi database để hiển thị, đồng thời ghi log.
+     * Chỉ ghi chi tiết lỗi vào nhật ký nội bộ.
      */
     private String describe(DataAccessException exception) {
         Throwable rootCause = exception.getMostSpecificCause();
         String message = rootCause.getMessage();
         log.error("Lesson database operation failed: {}", message, exception);
-        return message == null || message.isBlank() ? "database từ chối dữ liệu." : message;
+        return "Vui lòng thử lại sau.";
     }
 
     /**

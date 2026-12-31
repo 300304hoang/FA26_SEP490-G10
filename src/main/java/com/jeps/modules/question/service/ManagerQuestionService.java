@@ -148,6 +148,9 @@ public class ManagerQuestionService {
     @Transactional
     public Question update(long id, ManagerQuestionForm form) {
         Question question = findById(id);
+        if (examContentChanged(question, form) && questionRepository.isInTakenExam(id)) {
+            throw new IllegalArgumentException(TAKEN_MESSAGE);
+        }
         validateDomain(form, null, question);
         validatePlacementUnchanged(question, form);
         validateBankKey(form, question);
@@ -164,6 +167,37 @@ public class ManagerQuestionService {
             questionRepository.copyAudioToChildren(id, saved.getAudioUrl(), oldAudio);
         }
         return saved;
+    }
+
+    public static final String TAKEN_MESSAGE = "Câu hỏi nằm trong đề đã có học viên thi nên không thể sửa nội dung, "
+            + "lựa chọn, đáp án đúng hoặc file nghe. Hãy tạo câu hỏi mới và dùng trong đề mới.";
+
+    @Transactional(readOnly = true)
+    public boolean isInTakenExam(long id) {
+        return questionRepository.isInTakenExam(id);
+    }
+
+    /** Compares what learners see and are graded on; the explanation and status stay editable. */
+    private boolean examContentChanged(Question question, ManagerQuestionForm form) {
+        ManagerQuestionForm stored = toForm(question);
+        if (!text(stored.getContent()).equals(text(form.getContent()))) return true;
+        if (!"PASSAGE".equals(question.getQuestionType())
+                && (!choices(stored).equals(choices(form)) || !trimmedKeys(stored).equals(trimmedKeys(form)))) return true;
+        if (Objects.equals(optional(stored.getAudioUrl()), optional(form.getAudioUrl()))) return false;
+        String oldAudio = effectiveAudio(question, stored);
+        return oldAudio != null && !oldAudio.equals(effectiveAudio(question, form));
+    }
+
+    /** Learners hear the passage's audio when a child question has none of its own. */
+    private String effectiveAudio(Question question, ManagerQuestionForm form) {
+        String own = optional(form.getAudioUrl());
+        if (own != null || question.getParentId() == null) return own;
+        return questionRepository.findById(question.getParentId()).map(p -> optional(p.getAudioUrl())).orElse(null);
+    }
+
+    /** Browsers submit textarea line breaks as CRLF. */
+    private String text(String value) {
+        return clean(value).replace("\r\n", "\n");
     }
 
     /** Exams place a question by its level and skill, so those cannot drift once it is linked to an exam. */

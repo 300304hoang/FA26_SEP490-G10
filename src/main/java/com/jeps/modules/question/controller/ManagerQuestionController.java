@@ -129,6 +129,7 @@ public class ManagerQuestionController {
                 model.addAttribute("children", managerQuestionService.findChildren(id));
             }
             model.addAttribute("usageStats", managerQuestionService.getUsageStats(id));
+            model.addAttribute("inTakenExam", managerQuestionService.isInTakenExam(id));
             addOptions(model);
             model.addAttribute("isEdit", true);
             return "pages/manager/question/form";
