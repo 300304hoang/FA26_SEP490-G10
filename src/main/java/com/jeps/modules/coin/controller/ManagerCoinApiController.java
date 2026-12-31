@@ -28,11 +28,6 @@ public class ManagerCoinApiController {
         return managerService.getRewardRules(PageRequest.of(page, size));
     }
 
-    @PostMapping("/reward-rules")
-    public CoinRewardRule createRule(@Valid @RequestBody CoinRewardRuleForm form) {
-        return managerService.createRewardRule(form);
-    }
-
     @PutMapping("/reward-rules/{ruleId}")
     public CoinRewardRule updateRule(@PathVariable Long ruleId,
                                      @Valid @RequestBody CoinRewardRuleForm form) {

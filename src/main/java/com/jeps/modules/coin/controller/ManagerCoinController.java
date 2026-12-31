@@ -1,5 +1,6 @@
 package com.jeps.modules.coin.controller;
 
+import com.jeps.common.util.PageLinks;
 import com.jeps.modules.coin.dto.CoinRewardRuleForm;
 import com.jeps.modules.coin.exception.CoinException;
 import com.jeps.modules.coin.service.CoinManagerService;
@@ -46,39 +47,6 @@ public class ManagerCoinController {
         return "redirect:/manager/coins/rules";
     }
 
-    @GetMapping("/rules/new")
-    public String newRewardRule(Model model) {
-        model.addAttribute("form", new CoinRewardRuleForm());
-        model.addAttribute("activityTypes", new String[]{"LESSON", "QUIZ", "EXAM", "EXERCISE", "BATTLE"});
-        model.addAttribute("activeMenu", "manager-coins");
-        model.addAttribute("pageTitle", "Tạo quy tắc thưởng");
-        return "pages/manager/coin/rule-form";
-    }
-
-    @PostMapping("/rules")
-    public String createRewardRule(@Valid @ModelAttribute("form") CoinRewardRuleForm form,
-                                   BindingResult bindingResult,
-                                   Model model,
-                                   RedirectAttributes redirectAttributes) {
-        if (bindingResult.hasErrors()) {
-            model.addAttribute("activityTypes", new String[]{"LESSON", "QUIZ", "EXAM", "EXERCISE", "BATTLE"});
-            model.addAttribute("activeMenu", "manager-coins");
-            model.addAttribute("pageTitle", "Tạo quy tắc thưởng");
-            return "pages/manager/coin/rule-form";
-        }
-        try {
-            managerService.createRewardRule(form);
-            redirectAttributes.addFlashAttribute("successMessage", "Đã tạo quy tắc thưởng.");
-            return "redirect:/manager/coins/rules";
-        } catch (CoinException exception) {
-            bindingResult.reject("coinRuleError", exception.getMessage());
-            model.addAttribute("activityTypes", new String[]{"LESSON", "QUIZ", "EXAM", "EXERCISE", "BATTLE"});
-            model.addAttribute("activeMenu", "manager-coins");
-            model.addAttribute("pageTitle", "Tạo quy tắc thưởng");
-            return "pages/manager/coin/rule-form";
-        }
-    }
-
     @GetMapping("/rules/{ruleId}/edit")
     public String editRewardRule(@PathVariable Long ruleId, Model model) {
         var rule = managerService.getRewardRule(ruleId);
@@ -94,7 +62,6 @@ public class ManagerCoinController {
         form.setDescription(rule.getDescription());
         model.addAttribute("form", form);
         model.addAttribute("ruleId", ruleId);
-        model.addAttribute("activityTypes", new String[]{"LESSON", "QUIZ", "EXAM", "EXERCISE", "BATTLE"});
         model.addAttribute("activeMenu", "manager-coins");
         model.addAttribute("pageTitle", "Cập nhật quy tắc thưởng");
         return "pages/manager/coin/rule-form";
@@ -108,7 +75,6 @@ public class ManagerCoinController {
                                    RedirectAttributes redirectAttributes) {
         if (bindingResult.hasErrors()) {
             model.addAttribute("ruleId", ruleId);
-            model.addAttribute("activityTypes", new String[]{"LESSON", "QUIZ", "EXAM", "EXERCISE", "BATTLE"});
             model.addAttribute("activeMenu", "manager-coins");
             model.addAttribute("pageTitle", "Cập nhật quy tắc thưởng");
             return "pages/manager/coin/rule-form";
@@ -120,7 +86,6 @@ public class ManagerCoinController {
         } catch (CoinException exception) {
             bindingResult.reject("coinRuleError", exception.getMessage());
             model.addAttribute("ruleId", ruleId);
-            model.addAttribute("activityTypes", new String[]{"LESSON", "QUIZ", "EXAM", "EXERCISE", "BATTLE"});
             model.addAttribute("activeMenu", "manager-coins");
             model.addAttribute("pageTitle", "Cập nhật quy tắc thưởng");
             return "pages/manager/coin/rule-form";
@@ -155,6 +120,7 @@ public class ManagerCoinController {
                                Model model) {
         validatePage(page, size);
         model.addAttribute("events", managerService.getRewardEvents(PageRequest.of(page, size)));
+        model.addAttribute("pageUrl", PageLinks.of("/manager/coins/events", "size", String.valueOf(size)));
         model.addAttribute("activeMenu", "manager-coins");
         model.addAttribute("pageTitle", "Lịch sử thưởng Coin");
         return "pages/manager/coin/events";

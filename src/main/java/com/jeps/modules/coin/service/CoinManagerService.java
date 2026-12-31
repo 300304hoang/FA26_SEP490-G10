@@ -13,7 +13,6 @@ import java.math.BigDecimal;
 public interface CoinManagerService {
     Page<CoinRewardRule> getRewardRules(Pageable pageable);
     CoinRewardRule getRewardRule(Long ruleId);
-    CoinRewardRule createRewardRule(CoinRewardRuleForm form);
     CoinRewardRule updateRewardRule(Long ruleId, CoinRewardRuleForm form);
     void setRewardRuleActive(Long ruleId, boolean active);
     void applySimpleRewardSetup();

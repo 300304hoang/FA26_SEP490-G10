@@ -1,5 +1,6 @@
 package com.jeps.modules.coin.service.impl;
 
+import com.jeps.common.util.PageLinks;
 import com.jeps.modules.coin.dto.CoinConfigDto;
 import com.jeps.modules.coin.dto.CoinRewardEventDto;
 import com.jeps.modules.coin.dto.CoinRewardRuleForm;
@@ -26,6 +27,7 @@ import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -69,42 +71,15 @@ public class CoinManagerServiceImpl implements CoinManagerService {
 
     @Override
     @Transactional
-    public CoinRewardRule createRewardRule(CoinRewardRuleForm form) {
-        validateForm(form);
-        if (findRuleByCode(form.getRuleCode().trim()) != null) {
-            throw new CoinException(HttpStatus.CONFLICT, "Mã reward rule đã tồn tại.");
-        }
-        OffsetDateTime now = now();
-        CoinRewardRule rule = CoinRewardRule.builder()
-                .ruleId(coinRecords.nextBusinessId("REWARD_RULE"))
-                .ruleCode(form.getRuleCode().trim().toUpperCase(Locale.ROOT))
-                .activityType(form.getActivityType().trim().toUpperCase(Locale.ROOT))
-                .displayName(form.getDisplayName().trim())
-                .rewardAmount(form.getRewardAmount())
-                .minimumScore(form.getMinimumScore())
-                .firstCompletionOnly(Boolean.TRUE.equals(form.getFirstCompletionOnly()))
-                .dailyLimit(form.getDailyLimit())
-                .isActive(Boolean.TRUE.equals(form.getIsActive()))
-                .description(form.getDescription())
-                .createdAt(now)
-                .updatedAt(now)
-                .build();
-        return coinRecords.save("REWARD_RULE", rule.getRuleId(), null, null, rule);
-    }
-
-    @Override
-    @Transactional
     public CoinRewardRule updateRewardRule(Long ruleId, CoinRewardRuleForm form) {
         validateForm(form);
         CoinRewardRule rule = coinRecords.findForUpdate("REWARD_RULE", ruleId, CoinRewardRule.class)
                 .orElseThrow(() -> new CoinException(HttpStatus.NOT_FOUND,
                         "Không tìm thấy reward rule."));
-        CoinRewardRule existing = findRuleByCode(form.getRuleCode().trim());
-        if (existing != null && !existing.getRuleId().equals(ruleId)) {
-            throw new CoinException(HttpStatus.CONFLICT, "Mã reward rule đã tồn tại.");
+        if (!Objects.equals(rule.getRuleCode(), form.getRuleCode())
+                || !Objects.equals(rule.getActivityType(), form.getActivityType())) {
+            throw new CoinException(HttpStatus.BAD_REQUEST, "Không thể thay đổi mã quy tắc hoặc loại hoạt động.");
         }
-        rule.setRuleCode(form.getRuleCode().trim().toUpperCase(Locale.ROOT));
-        rule.setActivityType(form.getActivityType().trim().toUpperCase(Locale.ROOT));
         rule.setDisplayName(form.getDisplayName().trim());
         rule.setRewardAmount(form.getRewardAmount());
         rule.setMinimumScore(form.getMinimumScore());
@@ -159,7 +134,7 @@ public class CoinManagerServiceImpl implements CoinManagerService {
                         CoinRewardEvent::getOccurredAt,
                         Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
-        Page<CoinRewardEvent> page = page(events, pageable);
+        Page<CoinRewardEvent> page = PageLinks.slice(events, pageable.getPageNumber(), pageable.getPageSize());
         List<Long> userIds = page.getContent().stream()
                 .map(CoinRewardEvent::getUserId)
                 .distinct()
@@ -245,7 +220,7 @@ public class CoinManagerServiceImpl implements CoinManagerService {
         String activity = form.getActivityType() == null
                 ? "" : form.getActivityType().trim().toUpperCase(Locale.ROOT);
         if (!ACTIVITY_TYPES.contains(activity)) {
-            throw new CoinException(HttpStatus.BAD_REQUEST, "Activity type không hợp lệ.");
+            throw new CoinException(HttpStatus.BAD_REQUEST, "Loại hoạt động không hợp lệ.");
         }
     }
 
