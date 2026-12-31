@@ -41,26 +41,30 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public long getTotalUsers() {
-        return userRepository.count();
+        return userRepository.count(userFilter(null, null, null));
     }
 
     @Transactional(readOnly = true)
     public long getActiveUsers() {
-        return userRepository.countByDisplayStatus(ACTIVE_STATUS);
+        return userRepository.count(userFilter(null, null, ACTIVE_STATUS));
     }
 
     @Transactional(readOnly = true)
     public long getInactiveUsers() {
-        return userRepository.countByDisplayStatus(INACTIVE_STATUS);
+        return userRepository.count(userFilter(null, null, INACTIVE_STATUS));
     }
 
     @Transactional(readOnly = true)
     public Page<AdminUser> searchUsers(String keyword, String role, String status, Pageable pageable) {
+        return userRepository.findAll(userFilter(keyword, role, status), pageable);
+    }
+
+    private Specification<AdminUser> userFilter(String keyword, String role, String status) {
         String normalizedKeyword = normalizeFilter(keyword);
         String normalizedRole = normalizeFilter(role);
         String normalizedStatus = normalizeFilter(status);
 
-        Specification<AdminUser> specification = (root, query, criteriaBuilder) -> {
+        return (root, query, criteriaBuilder) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(criteriaBuilder.not(criteriaBuilder.and(
                     criteriaBuilder.like(
@@ -74,10 +78,14 @@ public class AdminService {
                         criteriaBuilder.upper(root.get("role")), normalizedRole.toUpperCase(Locale.ROOT)));
             }
             if (normalizedStatus != null) {
-                predicates.add(criteriaBuilder.equal(
-                        criteriaBuilder.upper(criteriaBuilder.coalesce(
-                                root.get("accountStatus"), root.get("legacyStatus"))),
-                        normalizedStatus.toUpperCase(Locale.ROOT)));
+                var blocked = List.of("UNVERIFIED", "DISABLED", "LOCKED", "INACTIVE", "BANNED");
+                Predicate inactive = criteriaBuilder.or(
+                        criteriaBuilder.upper(criteriaBuilder.trim(criteriaBuilder.coalesce(
+                                root.<String>get("accountStatus"), ""))).in(blocked),
+                        criteriaBuilder.upper(criteriaBuilder.trim(criteriaBuilder.coalesce(
+                                root.<String>get("legacyStatus"), ""))).in(blocked));
+                predicates.add(ACTIVE_STATUS.equalsIgnoreCase(normalizedStatus)
+                        ? criteriaBuilder.not(inactive) : inactive);
             }
             if (normalizedKeyword != null) {
                 String pattern = "%" + normalizedKeyword.toLowerCase(Locale.ROOT) + "%";
@@ -88,8 +96,6 @@ public class AdminService {
             }
             return criteriaBuilder.and(predicates.toArray(Predicate[]::new));
         };
-
-        return userRepository.findAll(specification, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -109,7 +115,10 @@ public class AdminService {
 
         user.setRole(request.getRole().name());
         String normalizedStatus = normalizeStatus(request.getAccountStatus());
-        user.setAccountStatus(normalizedStatus);
+        // Cập nhật tài khoản không thay thế bước xác minh email.
+        if (!ACTIVE_STATUS.equals(normalizedStatus) || !user.isAccountStatusUnverified()) {
+            user.setAccountStatus(normalizedStatus);
+        }
         if (INACTIVE_STATUS.equals(normalizedStatus)) {
             if (user.getLegacyStatus() == null || ACTIVE_STATUS.equalsIgnoreCase(user.getLegacyStatus())) {
                 user.setLegacyStatus("DISABLED");

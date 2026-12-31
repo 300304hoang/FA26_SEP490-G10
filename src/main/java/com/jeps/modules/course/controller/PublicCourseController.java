@@ -332,11 +332,7 @@ public class PublicCourseController {
     }
 
     @GetMapping("/mock-exam/{id}")
-    public String mockExamDetails(@PathVariable Long id, Model model) {
-        Exam exam = catalogService.findJlptMockExam(id)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Không tìm thấy đề thi thử JLPT"));
-        model.addAttribute("exam", exam);
-        model.addAttribute("activeMenu", "mock-exam");
-        return "pages/public/public-JLPT-mock-exam";
+    public String mockExamDetails() {
+        return "redirect:/mock-exam";
     }
 }

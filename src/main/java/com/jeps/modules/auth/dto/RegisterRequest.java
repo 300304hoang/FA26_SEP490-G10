@@ -1,6 +1,5 @@
 package com.jeps.modules.auth.dto;
 
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -20,12 +19,12 @@ public class RegisterRequest {
     private String fullName;
 
     @NotBlank(message = "Email không được để trống.")
-    @Email(message = "Email không đúng định dạng.")
-    @Pattern(regexp = "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$", message = "Email không đúng định dạng.")
+    @Pattern(regexp = "^(?:\\s*|[^\\s@.]+(?:\\.[^\\s@.]+)*@(?:[\\p{L}0-9](?:[\\p{L}0-9-]*[\\p{L}0-9])?\\.)+[\\p{L}0-9]+)$",
+            message = "Email không đúng định dạng.")
     private String email;
 
     @NotBlank(message = "Số điện thoại không được để trống.")
-    @Pattern(regexp = "^0[0-9]{9}$", message = "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0.")
+    @Pattern(regexp = "^(?!0{10})0[0-9]{9}$", message = "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0, không được toàn số 0.")
     private String phone;
 
     @NotBlank(message = "Mật khẩu không được để trống.")

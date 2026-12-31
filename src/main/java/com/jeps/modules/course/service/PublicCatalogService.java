@@ -150,14 +150,6 @@ public class PublicCatalogService {
                 .toList();
     }
 
-    @Cacheable(value = "exams", key = "'jlpt_mock_' + #id")
-    public Optional<Exam> findJlptMockExam(Long id) {
-        return examRepository.findById(id)
-                .filter(exam -> "JLPT_MOCK".equalsIgnoreCase(exam.getExamType()))
-                .filter(this::isExamPublic)
-                .map(this::enrichExamMetadata);
-    }
-
     private Exam enrichExamMetadata(Exam exam) {
         if (exam == null) {
             return null;

@@ -291,36 +291,7 @@
         </section>
 
         <!-- ============================================================== -->
-        <!-- 4. JLPT LEVEL TARGET ROADMAP                                    -->
-        <!-- ============================================================== -->
-        <section class="mb-5">
-            <div class="d-flex justify-content-between align-items-end mb-4">
-                <div>
-                    <span class="text-uppercase fw-bold small text-muted">Lịch trình học theo cấp độ</span>
-                    <h2 class="fw-bold mb-0 text-dark">Chọn Cấp độ JLPT Mục tiêu của Bạn</h2>
-                </div>
-                <a th:href="@{/courses}" class="small text-decoration-none fw-semibold" style="color: var(--steel-blue)">
-                    Xem toàn bộ lộ trình &rarr;
-                </a>
-            </div>
-
-            <div class="row g-3">
-                <div class="col" th:each="lvl : ${ {'N5', 'N4', 'N3', 'N2', 'N1'} }">
-                    <div class="card p-3 text-center kotoba-card h-100 border-0 shadow-sm" 
-                         th:style="${lvl == 'N4'} ? 'border: 2px solid var(--steel-blue) !important;' : ''">
-                        <span class="badge mb-2 px-2 py-1 rounded-pill" style="background-color: #E2E8F0; color: #475569;" 
-                              th:text="${lvl == 'N5' ? 'Căn bản' : (lvl == 'N4' ? 'Sơ cấp' : (lvl == 'N3' ? 'Trung cấp' : (lvl == 'N2' ? 'Nâng cao' : 'Thành thạo')))}"></span>
-                        <h2 class="fw-bold my-2" style="color: var(--navy-dark);" th:text="${lvl}">N4</h2>
-                        <a th:href="@{/courses(level=${lvl})}" class="btn btn-steel-outline btn-sm w-100 mt-2 rounded-pill">
-                            Chọn <i class="bi bi-chevron-right small"></i>
-                        </a>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- ============================================================== -->
-        <!-- 5. CALL TO ACTION: MOCK EXAMS                                   -->
+        <!-- 4. Thi thử JLPT -->
         <!-- ============================================================== -->
         <section class="card kotoba-card p-4 p-lg-5 mb-4 border-0 shadow-sm" style="background: linear-gradient(135deg, #F8FAFC 0%, #EDF2F7 100%); border-radius: 20px;">
             <div class="row align-items-center g-3">
@@ -330,7 +301,7 @@
                     <p class="text-muted mb-0">Hệ thống đề thi thử sát với cấu trúc thực tế của hiệp hội JLPT Nhật Bản, có tính giờ và chấm điểm tự động.</p>
                 </div>
                 <div class="col-lg-4 text-lg-end">
-                    <a th:href="@{${isAuthenticated ? '/exams' : '/mock-exam'}}" class="btn btn-steel btn-lg px-4 rounded-pill shadow-sm">
+                    <a th:href="@{${isAuthenticated ? '/exams/mock' : '/mock-exam'}}" class="btn btn-steel btn-lg px-4 rounded-pill shadow-sm">
                         <i class="bi bi-pencil-square me-1"></i> Vào thi thử ngay
                     </a>
                 </div>

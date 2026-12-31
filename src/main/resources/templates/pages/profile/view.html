@@ -287,18 +287,23 @@
             var hasPendingEmail = /*[[${profile.pendingEmail != null and !profile.pendingEmail.isBlank()}]]*/ false;
             if (hasPendingEmail) {
                 function checkVerificationStatus() {
+                    if (!hasPendingEmail) return;
                     fetch('/profile/api/email-status', { credentials: 'same-origin' })
                         .then(function(res) {
                             if (res.status === 401) {
-                                window.location.href = '/auth/login?emailVerified=true';
+                                window.location.href = '/auth/login';
                                 return null;
                             }
                             return res.json();
                         })
                         .then(function(data) {
                             if (!data) return;
-                            if (data.status === 'VERIFIED_LOGOUT_REQUIRED' || data.hasPendingEmail === false) {
+                            if (data.status === 'VERIFIED_LOGOUT_REQUIRED') {
                                 window.location.href = '/auth/login?emailVerified=true';
+                            } else if (data.status === 'OK' && data.hasPendingEmail === false) {
+                                hasPendingEmail = false;
+                                clearInterval(pollTimer);
+                                window.removeEventListener('focus', checkVerificationStatus);
                             }
                         })
                         .catch(function(err) {

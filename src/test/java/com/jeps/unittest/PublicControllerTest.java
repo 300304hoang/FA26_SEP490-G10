@@ -251,22 +251,8 @@ class PublicControllerTest {
     }
 
     @Test
-    @DisplayName("UTC_PUBC_011 mock exam detail")
+    @DisplayName("UTC_PUBC_011 legacy mock exam link returns to list")
     void UTC_PUBC_011() {
-        Exam e = exam(1);
-        when(catalog.findJlptMockExam(1L)).thenReturn(Optional.of(e));
-        assertThat(controller.mockExamDetails(1L, model)).isEqualTo("pages/public/public-JLPT-mock-exam");
-        assertThat(model.get("exam")).isEqualTo(e);
-    }
-
-    @Test
-    @DisplayName("UTC_PUBC_012 mock exam not found")
-    void UTC_PUBC_012() {
-        when(catalog.findJlptMockExam(404L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> controller.mockExamDetails(404L, model))
-                .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
-                    assertThat(e.getStatusCode().value()).isEqualTo(404);
-                    assertThat(e.getReason()).isEqualTo("Không tìm thấy đề thi thử JLPT");
-                });
+        assertThat(controller.mockExamDetails()).isEqualTo("redirect:/mock-exam");
     }
 }

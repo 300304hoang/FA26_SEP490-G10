@@ -21,6 +21,6 @@ public class CompleteProfileRequest {
     private String email;
 
     @NotBlank(message = "Số điện thoại không được để trống.")
-    @Pattern(regexp = "^0[0-9]{9}$", message = "Số điện thoại phải đúng định dạng 10 chữ số (bắt đầu bằng số 0).")
+    @Pattern(regexp = "^(?!0{10})0[0-9]{9}$", message = "Số điện thoại phải đúng định dạng 10 chữ số (bắt đầu bằng số 0), không được toàn số 0.")
     private String phone;
 }

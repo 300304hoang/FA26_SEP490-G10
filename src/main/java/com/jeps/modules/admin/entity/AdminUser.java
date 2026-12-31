@@ -75,6 +75,25 @@ public class AdminUser {
         return email;
     }
 
+    public boolean isAccountStatusUnverified() {
+        return accountStatus != null && "UNVERIFIED".equalsIgnoreCase(accountStatus.trim());
+    }
+
+    public boolean isActive() {
+        return com.jeps.modules.user.entity.User.isAccountEnabled(legacyStatus, accountStatus)
+                && !isAccountStatusUnverified();
+    }
+
+    public String getStatusLabel() {
+        if (com.jeps.modules.user.entity.User.isBlockedByDisableOrLock(legacyStatus, accountStatus)) {
+            return "INACTIVE";
+        }
+        if (isAccountStatusUnverified() || (legacyStatus != null && "UNVERIFIED".equalsIgnoreCase(legacyStatus.trim()))) {
+            return "Chưa xác minh email";
+        }
+        return isActive() ? "ACTIVE" : "INACTIVE";
+    }
+
     public String getDisplayStatus() {
         return accountStatus == null || accountStatus.isBlank() ? legacyStatus : accountStatus;
     }

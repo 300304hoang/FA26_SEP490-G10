@@ -25,8 +25,8 @@ public class EditProfileRequest {
     private String email;
 
     @Pattern(
-            regexp = "^(0[0-9]{9})?$",
-            message = "Số điện thoại không hợp lệ (phải bắt đầu bằng số 0 và bao gồm đúng 10 chữ số)."
+            regexp = "^((?!0{10})0[0-9]{9})?$",
+            message = "Số điện thoại không hợp lệ (phải bắt đầu bằng số 0 và bao gồm đúng 10 chữ số), không được toàn số 0."
     )
     private String phone;
 }
