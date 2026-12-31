@@ -150,7 +150,7 @@ class PaymentServiceFlowTest {
 
     private Payment payment(long id, String status, String amount, LocalDateTime expiresAt) {
         Payment p = Payment.builder().orderCode(ORDER).transferContent(ORDER).user(user).course(course)
-                .amount(new BigDecimal(amount)).status(status).expiresAt(expiresAt).paymentMethod("SEPAY").build();
+                .originalAmount(new BigDecimal(amount)).amount(new BigDecimal(amount)).status(status).expiresAt(expiresAt).paymentMethod("SEPAY").build();
         p.setId(id);
         return p;
     }

@@ -32,6 +32,13 @@
                 </a>
             </li>
             <li>
+                <a class="nav-link" th:classappend="${activeMenu == 'reconciliation'} ? 'active' : ''"
+                   th:href="@{/admin/payments/reconciliation}">
+                    <i class="bi bi-receipt"></i>
+                    <span>Đối soát giao dịch</span>
+                </a>
+            </li>
+            <li>
                 <a class="nav-link" th:classappend="${activeMenu == 'logs'} ? 'active' : ''" th:href="@{/admin/logs}">
                     <i class="bi bi-terminal"></i>
                     <span>Nhật ký hệ thống</span>

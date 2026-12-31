@@ -19,12 +19,22 @@ public interface CoinService {
 
     Page<CoinTransactionDto> getTransactions(Long userId, Pageable pageable);
 
+    record CheckoutPreview(CheckoutCoinCalculation calculation, long available, long held,
+                           long maximum, BigDecimal maxDiscountPercent) {}
+
+    CheckoutPreview previewCheckout(Long userId, Long courseId, BigDecimal amount, Long requested);
+
     CheckoutCoinCalculation calculateCheckout(Long userId, BigDecimal originalAmount, Long requestedCoinAmount);
 
     CoinReservationResult reserveForPayment(Long userId, Long paymentId, CheckoutCoinCalculation calculation,
                                             OffsetDateTime expiresAt);
 
+    /** Lock all existing reservations before the first wallet change in a multi-order transaction. */
+    void lockPaymentReservations(java.util.List<Long> paymentIds);
+
     void commitPaymentReservation(Long paymentId);
+
+    void commitReconciledPayment(Long paymentId);
 
     void releasePaymentReservation(Long paymentId);
 

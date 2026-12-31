@@ -1,13 +1,15 @@
 package com.jeps.modules.payment.repository;
 
+import com.jeps.modules.payment.dto.ReconciliationRow;
 import com.jeps.modules.payment.entity.Payment;
 import jakarta.persistence.LockModeType;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Optional;
@@ -24,12 +26,14 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     boolean existsByTransferContent(String transferContent);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<Payment> findByUser_IdAndCourse_IdAndStatusOrderByCreatedAtDesc(
             Long userId, Long courseId, String status);
 
     Optional<Payment> findFirstByUser_IdAndCourse_IdAndStatusOrderByCreatedAtDesc(
             Long userId, Long courseId, String status);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<Payment> findByUser_IdAndCourse_IdAndStatusInOrderByCreatedAtDesc(
             Long userId, Long courseId, List<String> statuses);
 
@@ -60,16 +64,42 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Payment> findByIdAndUserIdWithCourseForUpdate(
             @Param("paymentId") Long paymentId, @Param("userId") Long userId);
 
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
-            UPDATE Payment p
-            SET p.status = 'EXPIRED'
-            WHERE p.status = 'PENDING'
-              AND (p.expiresAt IS NULL OR p.expiresAt <= :cutoff)
+            SELECT COALESCE(SUM(p.coinAmountUsed), 0) FROM Payment p
+            WHERE p.user.id = :userId AND p.course.id = :courseId
+              AND p.status = 'PENDING' AND p.coinReservationStatus = 'RESERVED'
             """)
-    int expirePendingPaymentsBefore(@Param("cutoff") LocalDateTime cutoff);
+    long heldCoins(@Param("userId") Long userId, @Param("courseId") Long courseId);
 
-    List<Payment> findByStatusAndExpiresAtLessThanEqual(String status, LocalDateTime cutoff);
+    @Query("SELECT p.user.id FROM Payment p WHERE p.id = :id")
+    Optional<Long> findUserIdForPayment(@Param("id") Long id);
 
-    List<Payment> findByStatusAndExpiresAtIsNull(String status);
+    @Query(value = """
+            SELECT new com.jeps.modules.payment.dto.ReconciliationRow(
+                p.id, p.orderCode, coalesce(u.fullName, u.username, u.email), c.title,
+                p.amount, coalesce(sum(t.amountIn - coalesce(t.amountOut, 0BD)), 0BD), p.coinAmountUsed, p.coinReservationStatus,
+                max(t.transactionDate))
+            FROM Payment p JOIN p.user u JOIN p.course c LEFT JOIN PaymentTransaction t ON t.payment = p
+            WHERE p.status = 'RECONCILIATION_REQUIRED'
+            GROUP BY p.id, p.orderCode, u.fullName, u.username, u.email, c.title,
+                     p.amount, p.coinAmountUsed, p.coinReservationStatus
+            ORDER BY max(t.transactionDate) DESC, p.id DESC
+            """, countQuery = "SELECT count(p) FROM Payment p WHERE p.status = 'RECONCILIATION_REQUIRED'")
+    Page<ReconciliationRow> reconciliationPage(Pageable pageable);
+
+    interface DuePayment {
+        Long getId();
+        Long getUserId();
+    }
+
+    @Query("""
+            SELECT p.id AS id, p.user.id AS userId FROM Payment p
+            WHERE p.status = 'PENDING' AND (p.expiresAt IS NULL OR p.expiresAt <= :cutoff)
+            ORDER BY p.id
+            """)
+    List<DuePayment> findDuePayments(@Param("cutoff") LocalDateTime cutoff);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Payment p WHERE p.id = :id AND p.user.id = :userId")
+    Optional<Payment> lockPayment(@Param("id") Long id, @Param("userId") Long userId);
 }

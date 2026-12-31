@@ -32,7 +32,7 @@
                         <div>
                             <h6 class="fw-bold mb-1" th:text="${course.title}">Khóa học</h6>
                             <p class="text-muted mb-2" th:text="${course.shortDescription != null ? course.shortDescription : 'Khóa học tiếng Anh chuyên sâu'}">Mô tả ngắn</p>
-                            <div class="fw-bold fs-5" style="color: var(--navy-dark)" th:text="${#numbers.formatDecimal(checkoutAmount, 0, 'COMMA', 0, 'POINT') + ' VND'}">0 VND</div>
+                            <div id="coursePrice" class="fw-bold fs-5" style="color: var(--navy-dark)" th:text="${#numbers.formatDecimal(checkoutAmount, 0, 'COMMA', 0, 'POINT') + ' VND'}">0 VND</div>
                         </div>
                     </div>
 
@@ -60,25 +60,29 @@
                     </div>
                     <div class="d-flex justify-content-between mb-2">
                         <span class="text-muted">Giảm bằng Coin</span>
-                        <strong th:text="${#numbers.formatDecimal(discountAmount, 0, 'COMMA', 0, 'POINT') + ' VND'}">0 VND</strong>
+                        <strong id="coinDiscount" th:text="${#numbers.formatDecimal(discountAmount, 0, 'COMMA', 0, 'POINT') + ' VND'}">0 VND</strong>
                     </div>
                     <div class="d-flex justify-content-between mb-3">
                         <span class="text-muted">Coin đang dùng</span>
-                        <strong th:text="${coinAmount}">0</strong>
+                        <strong id="usedCoins" th:text="${coinAmount}">0</strong>
                     </div>
                     <div class="d-flex justify-content-between mb-3">
                         <span class="text-muted">Tổng tiền</span>
-                        <strong class="fs-5" style="color: var(--navy-dark)" th:text="${course != null ? #numbers.formatDecimal(checkoutAmount, 0, 'COMMA', 0, 'POINT') + ' VND' : '0 VND'}">0 VND</strong>
+                        <strong id="checkoutTotal" class="fs-5" style="color: var(--navy-dark)" th:text="${course != null ? #numbers.formatDecimal(checkoutAmount, 0, 'COMMA', 0, 'POINT') + ' VND' : '0 VND'}">0 VND</strong>
                     </div>
                     <div class="mb-3">
                         <label for="coinAmountInput" class="form-label fw-semibold">Sử dụng JEPS Coin</label>
-                        <input id="coinAmountInput" type="number" min="0" th:max="${availableCoin}"
+                        <input id="coinAmountInput" type="number" min="0" th:max="${maxCoin}" step="1" aria-describedby="coinError"
+                               th:data-rate="${coinRate}" th:data-original="${originalCents}"
                                th:value="${coinAmount}" class="form-control"
                                form="coinCheckoutForm" name="coinAmount">
+                        <div id="coinError" class="invalid-feedback" aria-live="polite"></div>
                         <div class="form-text">
                             Bạn có <strong th:text="${availableCoin}">0</strong> Coin khả dụng.
+                            <span class="d-block" th:if="${heldCoin > 0}"
+                                  th:text="|Trong đó ${heldCoin} Coin đang giữ ở đơn chưa thanh toán của khóa này|"></span>
                             Giảm tối đa <strong th:text="${maxDiscountPercent + '%'}">20%</strong>.
-                            Coin chỉ được giữ khi checkout và chỉ trừ sau khi SePay xác minh thanh toán thành công.
+                            Coin được giữ khi tạo đơn và trừ khi thanh toán được xác nhận.
                         </div>
                     </div>
 
@@ -104,11 +108,38 @@
                     return;
                 }
 
-                coinInput.addEventListener("change", () => {
-                    const checkoutUrl = new URL(window.location.href);
-                    checkoutUrl.searchParams.set("coinAmount", coinInput.value || "0");
-                    window.location.assign(checkoutUrl.pathname + checkoutUrl.search);
-                });
+                const error = document.getElementById('coinError');
+                const rate = coinInput.dataset.rate;
+                const scale = 10n ** BigInt((rate.split('.')[1] || '').length);
+                const rateUnits = BigInt(rate.replace('.', ''));
+                const original = BigInt(coinInput.dataset.original);
+                // Tính theo 1/100 đồng, làm tròn HALF_UP như calculateCheckout.
+                function formatVnd(cents) {
+                    return ((cents + 50n) / 100n).toLocaleString('en-US') + ' VND';
+                }
+                function updateCheckout() {
+                    const value = coinInput.value;
+                    let message = '';
+                    if (coinInput.validity.badInput || !/^\d*$/.test(value)) {
+                        message = 'Vui lòng nhập số Coin nguyên không âm.';
+                    } else if (BigInt(value) > BigInt(coinInput.max)) {
+                        message = 'Bạn có thể dùng tối đa ' + coinInput.max + ' Coin.';
+                    }
+                    coinInput.setCustomValidity(message);
+                    coinInput.classList.toggle('is-invalid', !!message);
+                    error.textContent = message;
+                    const coins = message ? 0n : BigInt(value);
+                    const discount = (coins * rateUnits * 100n + scale / 2n) / scale;
+                    document.getElementById('usedCoins').textContent = coins.toString();
+                    document.getElementById('coinDiscount').textContent = formatVnd(discount);
+                    const total = formatVnd(original > discount ? original - discount : 0n);
+                    document.getElementById('checkoutTotal').textContent = total;
+                    const coursePrice = document.getElementById('coursePrice');
+                    if (coursePrice) coursePrice.textContent = total;
+                }
+                coinInput.addEventListener('input', updateCheckout);
+                window.addEventListener('pageshow', updateCheckout);
+                updateCheckout();
             })();
         </script>
     </div>

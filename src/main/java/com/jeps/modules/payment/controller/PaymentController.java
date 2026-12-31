@@ -1,5 +1,7 @@
 package com.jeps.modules.payment.controller;
 
+import com.jeps.modules.coin.service.CoinService;
+import com.jeps.modules.coin.exception.CoinException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeps.modules.course.entity.Course;
@@ -56,7 +58,7 @@ public class PaymentController {
     private final SepayWebhookSignatureVerifier sepayWebhookSignatureVerifier;
     private final CoursePriceCalculator priceCalculator;
     @Autowired(required=false)
-    private com.jeps.modules.coin.service.CoinService coinService;
+    private CoinService coinService;
 
     @GetMapping({"/checkout", "/checkout/{courseId}"})
     public String checkoutPage(@PathVariable(value = "courseId", required = false) Long courseId,
@@ -101,22 +103,22 @@ public class PaymentController {
         model.addAttribute("course", course);
         model.addAttribute("registration", registration);
         BigDecimal originalAmount = priceCalculator.calculateFinalPrice(course);
-        com.jeps.modules.coin.dto.CoinWalletDto wallet = null;
-        com.jeps.modules.coin.service.CoinService.CheckoutCoinCalculation coinCalculation = null;
-        if (coinService != null) {
-            wallet = coinService.getWallet(userId);
-            coinCalculation = coinService.calculateCheckout(userId, originalAmount, coinAmount);
-        } else {
-            coinCalculation = new com.jeps.modules.coin.service.CoinService.CheckoutCoinCalculation(
-                    originalAmount, BigDecimal.ZERO, originalAmount, 0L, BigDecimal.valueOf(100));
-        }
+        var preview = coinService == null ? null
+                : coinService.previewCheckout(userId, resolvedCourseId, originalAmount, coinAmount);
+        var coinCalculation = preview == null
+                ? new CoinService.CheckoutCoinCalculation(originalAmount, BigDecimal.ZERO, originalAmount, 0L, BigDecimal.ZERO)
+                : preview.calculation();
+        long maxCoin = preview == null ? 0 : preview.maximum();
+        model.addAttribute("heldCoin", preview == null ? 0L : preview.held());
+        model.addAttribute("maxCoin", maxCoin);
+        model.addAttribute("originalCents", coinCalculation.originalAmount().movePointRight(2).toBigIntegerExact());
+        model.addAttribute("coinRate", maxCoin > 0 ? coinCalculation.coinToVndRate().toPlainString() : "0");
         model.addAttribute("checkoutAmount", coinCalculation.finalAmount());
         model.addAttribute("originalAmount", coinCalculation.originalAmount());
         model.addAttribute("discountAmount", coinCalculation.discountAmount());
         model.addAttribute("coinAmount", coinCalculation.coinAmountUsed());
-        model.addAttribute("availableCoin", wallet != null ? wallet.getAvailableBalance() : 0L);
-        model.addAttribute("maxDiscountPercent", coinService != null
-                ? coinService.getConfig().getMaxDiscountPercent() : new java.math.BigDecimal("20"));
+        model.addAttribute("availableCoin", preview == null ? 0L : preview.available());
+        model.addAttribute("maxDiscountPercent", preview == null ? BigDecimal.valueOf(20) : preview.maxDiscountPercent());
         model.addAttribute("activeMenu", "orders");
         model.addAttribute("pageTitle", "Checkout - JEPS");
         return "pages/payment/checkout";
@@ -163,7 +165,7 @@ public class PaymentController {
         } catch (PaymentConfigurationException exception) {
             redirectAttributes.addFlashAttribute("paymentError", exception.getMessage());
             return "redirect:/checkout/" + resolvedCourseId + "?registrationId=" + registrationId;
-        } catch (IllegalArgumentException | IllegalStateException exception) {
+        } catch (CoinException | IllegalArgumentException | IllegalStateException exception) {
             redirectAttributes.addFlashAttribute("paymentError", exception.getMessage());
             return "redirect:/checkout/" + resolvedCourseId + "?registrationId=" + registrationId;
         }
@@ -246,7 +248,7 @@ public class PaymentController {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("error", "PAYMENT_CONFIGURATION_UNAVAILABLE",
                             "message", exception.getMessage()));
-        } catch (IllegalArgumentException | IllegalStateException ex) {
+        } catch (CoinException | IllegalArgumentException | IllegalStateException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         }
     }

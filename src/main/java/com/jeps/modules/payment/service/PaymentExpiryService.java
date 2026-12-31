@@ -2,42 +2,53 @@ package com.jeps.modules.payment.service;
 
 import com.jeps.modules.payment.repository.PaymentRepository;
 import com.jeps.modules.coin.service.CoinService;
-import com.jeps.modules.payment.entity.Payment;
+import com.jeps.modules.user.repository.UserRepository;
+import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentExpiryService {
 
     private final PaymentRepository paymentRepository;
     private final CoinService coinService;
+    private final UserRepository users;
+    private final PlatformTransactionManager transactions;
 
     @Scheduled(fixedDelayString = "${payment.expiry-sweep-interval-ms:30000}")
-    @Transactional
     public void expirePendingPayments() {
         expirePendingPaymentsBefore(LocalDateTime.now());
     }
 
-    @Transactional
     public int expirePendingPaymentsBefore(LocalDateTime cutoff) {
-        List<Payment> expired = new ArrayList<>();
-        expired.addAll(paymentRepository.findByStatusAndExpiresAtLessThanEqual("PENDING", cutoff));
-        expired.addAll(paymentRepository.findByStatusAndExpiresAtIsNull("PENDING"));
-
-        int count = paymentRepository.expirePendingPaymentsBefore(cutoff);
-        for (Payment candidate : expired) {
-            paymentRepository.findById(candidate.getId()).ifPresent(payment -> {
-                if ("EXPIRED".equalsIgnoreCase(payment.getStatus())) {
+        var transaction = new TransactionTemplate(transactions);
+        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        int count = 0;
+        for (var due : paymentRepository.findDuePayments(cutoff)) {
+            try {
+                boolean expired = transaction.execute(status -> {
+                    users.findByIdForUpdate(due.getUserId()).orElseThrow();
+                    var payment = paymentRepository.lockPayment(due.getId(), due.getUserId()).orElseThrow();
+                    if (!"PENDING".equals(payment.getStatus())
+                            || (payment.getExpiresAt() != null && payment.getExpiresAt().isAfter(cutoff))) {
+                        return false;
+                    }
+                    payment.setStatus("EXPIRED");
                     coinService.expirePaymentReservation(payment.getId());
-                }
-            });
+                    return true;
+                });
+                if (expired) count++;
+            } catch (RuntimeException ex) {
+                log.error("Could not expire payment {}", due.getId(), ex);
+            }
         }
         return count;
     }

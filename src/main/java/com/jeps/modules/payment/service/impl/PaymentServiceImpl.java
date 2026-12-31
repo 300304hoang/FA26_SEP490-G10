@@ -5,6 +5,7 @@ import com.jeps.modules.course.entity.CourseRegistration;
 import com.jeps.modules.course.service.CourseRegistrationService;
 import com.jeps.modules.course.service.CoursePriceCalculator;
 import com.jeps.modules.coin.service.CoinService;
+import com.jeps.modules.coin.exception.CoinException;
 import com.jeps.modules.payment.dto.InvoiceResponseDTO;
 import com.jeps.modules.payment.dto.PaymentRequestDTO;
 import com.jeps.modules.payment.dto.PaymentResponseDTO;
@@ -165,38 +166,45 @@ public class PaymentServiceImpl implements PaymentService {
             throw new IllegalArgumentException("Khóa học miễn phí không cần tạo thanh toán.");
         }
 
-        CoinService.CheckoutCoinCalculation coinCalculation =
-                coinService.calculateCheckout(userId, amount,
-                        request.getCoinAmountUsed());
-        BigDecimal checkoutAmount = coinCalculation.finalAmount();
-        if (checkoutAmount.signum() <= 0) {
-            throw new IllegalArgumentException("Khóa học không thể thanh toán hoàn toàn bằng Coin.");
-        }
-
+        long requested = request.getCoinAmountUsed() == null ? 0L : request.getCoinAmountUsed();
+        if (requested < 0) throw new CoinException("Số Coin không được âm.");
         if (paymentRepository.existsByUser_IdAndCourse_IdAndStatus(userId, course.getId(), "PAID")) {
             throw new IllegalStateException("Khóa học này đã được thanh toán.");
         }
 
+        var pending = paymentRepository.findByUser_IdAndCourse_IdAndStatusOrderByCreatedAtDesc(
+                userId, course.getId(), "PENDING");
         LocalDateTime now = LocalDateTime.now();
-        Payment reusablePendingPayment = null;
-        for (Payment existingPayment : paymentRepository.findByUser_IdAndCourse_IdAndStatusOrderByCreatedAtDesc(
-                userId, course.getId(), "PENDING")) {
-            if (existingPayment.getExpiresAt() != null && existingPayment.getExpiresAt().isAfter(now)) {
-                if (existingPayment.getAmount().compareTo(checkoutAmount) == 0 && reusablePendingPayment == null) {
-                    reusablePendingPayment = existingPayment;
-            } else if (existingPayment.getAmount().compareTo(checkoutAmount) != 0) {
-                    existingPayment.setStatus("SUPERSEDED");
-                    paymentRepository.save(existingPayment);
-                coinService.releasePaymentReservation(existingPayment.getId());
-                }
-                continue;
+        coinService.lockPaymentReservations(pending.stream().map(Payment::getId).toList());
+        Payment reusable = null;
+        for (Payment old : pending) {
+            if (old.getExpiresAt() == null || !old.getExpiresAt().isAfter(now)) {
+                old.setStatus("EXPIRED");
+                paymentRepository.save(old);
+                coinService.expirePaymentReservation(old.getId());
+            } else if (reusable == null && old.getOriginalAmount() != null
+                    && old.getOriginalAmount().compareTo(amount) == 0
+                    && java.util.Objects.equals(old.getCoinAmountUsed(), requested)) {
+                reusable = old;
             }
-            existingPayment.setStatus("EXPIRED");
-            paymentRepository.save(existingPayment);
-            coinService.expirePaymentReservation(existingPayment.getId());
         }
-        if (reusablePendingPayment != null) {
-            return toResponse(reusablePendingPayment);
+        for (Payment old : pending) {
+            if (old != reusable && "PENDING".equals(old.getStatus())) {
+                old.setStatus("SUPERSEDED");
+                paymentRepository.save(old);
+                coinService.releasePaymentReservation(old.getId());
+            }
+        }
+        if (reusable != null) return toResponse(reusable);
+
+        var coinCalculation = coinService.calculateCheckout(userId, amount, requested);
+        if (requested > coinCalculation.coinAmountUsed()) {
+            throw new CoinException("Số Coin dùng được đã thay đổi, hiện còn tối đa "
+                    + coinCalculation.coinAmountUsed() + " Coin. Vui lòng kiểm tra lại tổng tiền.");
+        }
+        BigDecimal checkoutAmount = coinCalculation.finalAmount();
+        if (checkoutAmount.signum() <= 0) {
+            throw new IllegalArgumentException("Khóa học không thể thanh toán hoàn toàn bằng Coin.");
         }
 
         Payment payment = Payment.builder()
@@ -327,6 +335,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public PaymentResponseDTO cancelPayment(Long userId, Long paymentId) {
+        userRepository.findByIdForUpdate(userId).orElseThrow(() -> new SecurityException("Không tìm thấy người dùng."));
         Payment payment = paymentRepository.findByIdAndUserIdWithCourseForUpdate(paymentId, userId)
                 .orElseThrow(() -> new SecurityException("Bạn không có quyền hủy giao dịch này."));
         if ("PAID".equalsIgnoreCase(payment.getStatus())) {
@@ -487,7 +496,8 @@ public class PaymentServiceImpl implements PaymentService {
 
         if (!"PENDING".equalsIgnoreCase(paymentStatus)
                 && !"EXPIRED".equalsIgnoreCase(paymentStatus)
-                && !"SUPERSEDED".equalsIgnoreCase(paymentStatus)) {
+                && !"SUPERSEDED".equalsIgnoreCase(paymentStatus)
+                && !"CANCELLED".equalsIgnoreCase(paymentStatus)) {
             log.setProcessingStatus("REJECTED");
             log.setProcessingMessage("Trạng thái payment không cho phép xác nhận thanh toán");
             log.setProcessedAt(LocalDateTime.now());
@@ -540,6 +550,9 @@ public class PaymentServiceImpl implements PaymentService {
             return new SePayWebhookResult(SePayWebhookResult.Outcome.RECONCILIATION_REQUIRED);
         }
 
+        var related = paymentRepository.findByUser_IdAndCourse_IdAndStatusInOrderByCreatedAtDesc(
+                paymentUserId, payment.getCourse().getId(), List.of("PENDING", "EXPIRED"));
+        coinService.lockPaymentReservations(related.stream().map(Payment::getId).toList());
         coinService.commitPaymentReservation(payment.getId());
         courseRegistrationService.completePaidRegistration(
                 payment.getUser().getId(),
@@ -550,7 +563,7 @@ public class PaymentServiceImpl implements PaymentService {
         payment.setStatus("PAID");
         payment.setPaidAt(LocalDateTime.now());
         paymentRepository.save(payment);
-        supersedeOtherPayments(payment.getUser().getId(), payment.getCourse().getId(), payment.getId());
+        supersedeOtherPayments(related, payment.getId());
 
         persistPaymentTransaction(payment, payload, gatewayTransactionId, bankAccount,
                 transactionDate, amount, content);
@@ -562,9 +575,7 @@ public class PaymentServiceImpl implements PaymentService {
         return new SePayWebhookResult(SePayWebhookResult.Outcome.PROCESSED);
     }
 
-    private void supersedeOtherPayments(Long userId, Long courseId, Long settledPaymentId) {
-        List<Payment> otherPayments = paymentRepository.findByUser_IdAndCourse_IdAndStatusInOrderByCreatedAtDesc(
-                userId, courseId, List.of("PENDING", "EXPIRED"));
+    private void supersedeOtherPayments(List<Payment> otherPayments, Long settledPaymentId) {
         for (Payment otherPayment : otherPayments) {
             if (!otherPayment.getId().equals(settledPaymentId)) {
                 otherPayment.setStatus("SUPERSEDED");

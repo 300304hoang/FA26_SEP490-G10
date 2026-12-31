@@ -1,5 +1,7 @@
 package com.jeps.unittest;
 
+import com.jeps.modules.coin.exception.CoinException;
+import com.jeps.modules.coin.service.CoinService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeps.modules.course.entity.Course;
 import com.jeps.modules.course.entity.CourseRegistration;
@@ -108,6 +110,34 @@ class PaymentControllerTest {
     }
 
     // ---------- checkoutPage ----------
+
+    @Test
+    void checkoutUsesServerLimitAndExactRateForPreview() throws Exception {
+        CoinService coins = org.mockito.Mockito.mock(CoinService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "coinService", coins);
+        var price = new BigDecimal("350000.00");
+        var rate = new BigDecimal("100.50");
+        var calculation = new CoinService.CheckoutCoinCalculation(price, BigDecimal.ZERO, price, 0L, rate);
+        when(coins.previewCheckout(eq(10L), eq(100L), any(), eq(0L))).thenReturn(
+                new CoinService.CheckoutPreview(calculation, 900L, 100L, 348L, BigDecimal.TEN));
+        mvc.perform(as(get("/checkout/100").param("registrationId", "500").param("coinAmount", "0")))
+                .andExpect(model().attribute("heldCoin", 100L))
+                .andExpect(model().attribute("availableCoin", 900L))
+                .andExpect(model().attribute("maxCoin", 348L))
+                .andExpect(model().attribute("originalCents", java.math.BigInteger.valueOf(35000000)))
+                .andExpect(model().attribute("coinRate", "100.50"));
+    }
+
+    @Test
+    void coinFailureReturnsToCheckoutAndApiReturnsBadRequest() throws Exception {
+        when(paymentService.createPayment(eq(10L), any())).thenThrow(new CoinException("Thiếu Coin"));
+        mvc.perform(as(post("/checkout/100").param("registrationId", "500")))
+                .andExpect(redirectedUrl("/checkout/100?registrationId=500"))
+                .andExpect(flash().attribute("paymentError", "Thiếu Coin"));
+        mvc.perform(as(post("/api/payments").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"registrationId\":500}")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("Thiếu Coin"));
+    }
 
     @Test
     @DisplayName("UTC_PAYC_001 not logged in")

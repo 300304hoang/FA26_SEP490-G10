@@ -1,0 +1,64 @@
+<div th:replace="~{layouts/admin-layout :: html(
+    pageTitle='Đối soát giao dịch',
+    activeMenu='reconciliation',
+    content=~{::#mainContent}
+)}">
+    <div id="mainContent">
+        <h1 class="h3 fw-bold">Đối soát giao dịch</h1>
+        <p class="text-muted mb-4">Kiểm tra tiền đã nhận trước khi mở khóa học. JEPS không tự hoàn tiền chuyển khoản.</p>
+        <div th:if="${decisionError}" class="alert alert-danger" role="alert" th:text="${decisionError}"></div>
+        <div th:if="${decisionMessage}" class="alert alert-success" role="status" th:text="${decisionMessage}"></div>
+        <section class="card kotoba-card p-3 p-md-4">
+            <h2 class="h5 mb-3" th:text="|Chờ xử lý (${payments.totalElements})|"></h2>
+            <p class="text-muted mb-0" th:if="${payments.empty}">Không có giao dịch cần đối soát.</p>
+            <div class="table-responsive" th:unless="${payments.empty}">
+                <table class="table align-middle mb-0">
+                    <thead class="text-nowrap">
+                    <tr>
+                        <th>Học viên / Khóa học</th><th>Mã đơn / Lần nhận cuối</th>
+                        <th class="text-end">Cần trả / Đã nhận (VND)</th><th>Chênh lệch</th>
+                        <th>Coin</th><th>Quyết định</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="item : ${payments.content}" th:with="diff=${item.difference()}">
+                        <td><strong th:text="${item.learner}"></strong>
+                            <small class="d-block text-muted" th:text="${item.course}"></small></td>
+                        <td><span class="text-break" th:text="${item.orderCode}"></span>
+                            <small class="d-block text-muted text-nowrap"
+                                   th:text="${item.lastTransfer == null ? 'Chưa có giao dịch' : #temporals.format(item.lastTransfer, 'dd/MM/yyyy HH:mm')}"></small></td>
+                        <td class="text-end">
+                            <span th:text="${#numbers.formatDecimal(item.amount,1,'POINT',0,'COMMA')}"></span>
+                            <strong class="d-block" th:text="${#numbers.formatDecimal(item.received,1,'POINT',0,'COMMA')}"></strong>
+                        </td>
+                        <td>
+                            <span class="text-success" th:if="${diff.signum() == 0}">Đã đủ</span>
+                            <span class="text-danger" th:if="${diff.signum() < 0}"
+                                  th:text="|Thiếu ${#numbers.formatDecimal(diff.abs(),1,'POINT',0,'COMMA')} VND|"></span>
+                            <span class="text-danger" th:if="${diff.signum() > 0}"
+                                  th:text="|Cần hoàn ${#numbers.formatDecimal(diff,1,'POINT',0,'COMMA')} VND ngoài hệ thống|"></span>
+                        </td>
+                        <td class="text-nowrap"><strong th:text="${item.coins}"></strong>
+                            <small class="d-block text-muted" th:text="${item.coinLabel()}"></small></td>
+                        <td>
+                            <form th:action="@{/admin/payments/reconciliation/{id}(id=${item.id})}" method="post">
+                                <input type="hidden" name="page" th:value="${payments.number}">
+                                <input class="form-control form-control-sm mb-2" style="min-width: 12rem" name="reason"
+                                       aria-label="Lý do xử lý" placeholder="Lý do khi từ chối" maxlength="160" required>
+                                <div class="d-flex gap-2 text-nowrap">
+                                    <button class="btn btn-sm btn-primary" name="decision" value="confirm" formnovalidate
+                                            th:disabled="${diff.signum() < 0}"
+                                            onclick="return confirm('Xác nhận thanh toán, trừ Coin và mở khóa học?')">Xác nhận</button>
+                                    <button class="btn btn-sm btn-outline-danger" name="decision" value="reject"
+                                            onclick="return confirm('Từ chối giao dịch? Bạn cần tự hoàn toàn bộ tiền đã nhận ngoài hệ thống.')">Từ chối</button>
+                                </div>
+                            </form>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div th:replace="~{fragments/components/pagination :: pagination(${payments}, '/admin/payments/reconciliation')}"></div>
+        </section>
+    </div>
+</div>

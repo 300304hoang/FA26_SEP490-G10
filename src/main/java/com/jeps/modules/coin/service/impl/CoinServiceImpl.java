@@ -123,6 +123,18 @@ public class CoinServiceImpl implements CoinService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public CheckoutPreview previewCheckout(Long userId, Long courseId, BigDecimal amount, Long requested) {
+        var config = loadConfig();
+        long held = paymentRepository.heldCoins(userId, courseId);
+        long available = held + coinRecords.findAllByUser("WALLET", userId, CoinWallet.class).stream()
+                .mapToLong(CoinWallet::getAvailableBalance).findFirst().orElse(0L);
+        var maximum = calculate(amount, Long.MAX_VALUE, config, available);
+        return new CheckoutPreview(calculate(amount, requested, config, available), available, held,
+                maximum.coinAmountUsed(), config.getMaxDiscountPercent());
+    }
+
+    @Override
     @Transactional
     public CheckoutCoinCalculation calculateCheckout(
             Long userId, BigDecimal originalAmount, Long requestedCoinAmount) {
@@ -130,6 +142,12 @@ public class CoinServiceImpl implements CoinService {
             throw new CoinException("Số tiền khóa học không hợp lệ.");
         }
         CoinSystemConfig config = loadConfig();
+        long available = Boolean.TRUE.equals(config.getIsEnabled()) ? getOrCreateWallet(userId).getAvailableBalance() : 0;
+        return calculate(originalAmount, requestedCoinAmount, config, available);
+    }
+
+    private CheckoutCoinCalculation calculate(BigDecimal originalAmount, Long requestedCoinAmount,
+                                               CoinSystemConfig config, long available) {
         if (!Boolean.TRUE.equals(config.getIsEnabled())) {
             return new CheckoutCoinCalculation(normalizeVnd(originalAmount), BigDecimal.ZERO,
                     normalizeVnd(originalAmount), 0L, config.getCoinToVndRate());
@@ -144,9 +162,8 @@ public class CoinServiceImpl implements CoinService {
                 .multiply(config.getMaxDiscountPercent())
                 .divide(BigDecimal.valueOf(100), 2, VND_ROUNDING);
         long maxCoinByDiscount = maxDiscount.divide(rate, 0, RoundingMode.DOWN).longValue();
-        CoinWallet wallet = getOrCreateWallet(userId);
         long requested = requestedCoinAmount == null ? 0L : Math.max(0L, requestedCoinAmount);
-        long coinUsed = Math.min(requested, Math.min(maxCoinByDiscount, wallet.getAvailableBalance()));
+        long coinUsed = Math.min(requested, Math.min(maxCoinByDiscount, available));
 
         BigDecimal discount = normalizeVnd(BigDecimal.valueOf(coinUsed).multiply(rate));
         if (discount.compareTo(maxDiscount) > 0) {
@@ -219,7 +236,26 @@ public class CoinServiceImpl implements CoinService {
 
     @Override
     @Transactional
+    public void lockPaymentReservations(List<Long> paymentIds) {
+        if (paymentIds.size() > 1) {
+            paymentIds.stream().distinct().sorted().forEach(id ->
+                    coinRecords.findByPaymentForUpdate("RESERVATION", id, CoinReservation.class));
+        }
+    }
+
+    @Override
+    @Transactional
     public void commitPaymentReservation(Long paymentId) {
+        commit(paymentId, false);
+    }
+
+    @Override
+    @Transactional
+    public void commitReconciledPayment(Long paymentId) {
+        commit(paymentId, true);
+    }
+
+    private void commit(Long paymentId, boolean reconciling) {
         CoinReservation reservation = coinRecords.findByPaymentForUpdate(
                 "RESERVATION", paymentId, CoinReservation.class).orElse(null);
         Optional<Payment> paymentOpt = paymentRepository.findById(paymentId);
@@ -228,31 +264,45 @@ public class CoinServiceImpl implements CoinService {
             if (payment != null && payment.getCoinAmountUsed() != null
                     && payment.getCoinAmountUsed() > 0) {
                 throw new CoinException(HttpStatus.CONFLICT,
-                        "Payment yêu cầu Coin nhưng không có reservation hợp lệ.");
+                        "Không tìm thấy khoản Coin đã giữ cho đơn thanh toán.");
             }
             return;
+        }
+        if (reconciling && (paymentOpt.isEmpty()
+                || !paymentOpt.get().getUser().getId().equals(reservation.getUserId())
+                || !paymentOpt.get().getCoinAmountUsed().equals(reservation.getCoinAmount()))) {
+            throw new CoinException("Thông tin Coin không khớp với đơn thanh toán.");
         }
         if ("COMMITTED".equalsIgnoreCase(reservation.getStatus())) {
             return;
         }
-        if (!"RESERVED".equalsIgnoreCase(reservation.getStatus())) {
-            throw new CoinException("Reservation không còn ở trạng thái RESERVED.");
+        boolean returned = reconciling && ("RELEASED".equals(reservation.getStatus())
+                || "EXPIRED".equals(reservation.getStatus()));
+        if (!returned && !"RESERVED".equalsIgnoreCase(reservation.getStatus())) {
+            throw new CoinException("Khoản Coin không còn ở trạng thái đang giữ.");
         }
 
         CoinWallet wallet = coinRecords.findByUserForUpdate(
                         "WALLET", reservation.getUserId(), CoinWallet.class)
                 .orElseThrow(() -> new CoinException(HttpStatus.NOT_FOUND, "Không tìm thấy ví Coin."));
         long coinAmount = reservation.getCoinAmount();
-        if (coinAmount > wallet.getReservedBalance()) {
-            throw new CoinException("Reserved balance không đủ để commit.");
+        if (returned) {
+            if (coinAmount > wallet.getAvailableBalance()) {
+                throw new CoinException("Ví học viên còn thiếu " + (coinAmount - wallet.getAvailableBalance()) + " Coin.");
+            }
+            wallet.setAvailableBalance(wallet.getAvailableBalance() - coinAmount);
+        } else {
+            if (coinAmount > wallet.getReservedBalance()) {
+                throw new CoinException("Số Coin đang giữ không đủ để thanh toán.");
+            }
+            wallet.setReservedBalance(wallet.getReservedBalance() - coinAmount);
         }
-
-        wallet.setReservedBalance(wallet.getReservedBalance() - coinAmount);
         wallet.setLifetimeSpent(wallet.getLifetimeSpent() + coinAmount);
         wallet.setUpdatedAt(now());
         coinRecords.saveAndFlush("WALLET", wallet.getWalletId(), reservation.getUserId(), null, wallet);
 
-        appendTransaction(wallet, reservation.getUserId(), "SPEND", 0L, -coinAmount,
+        appendTransaction(wallet, reservation.getUserId(), "SPEND",
+                returned ? -coinAmount : 0L, returned ? 0L : -coinAmount,
                 "PAYMENT", String.valueOf(paymentId), "spend-payment-" + paymentId);
 
         reservation.setStatus("COMMITTED");
@@ -446,7 +496,7 @@ public class CoinServiceImpl implements CoinService {
                 .orElseThrow(() -> new CoinException(HttpStatus.NOT_FOUND, "Không tìm thấy ví Coin."));
         long coinAmount = reservation.getCoinAmount();
         if (coinAmount > wallet.getReservedBalance()) {
-            throw new CoinException("Reserved balance không đủ để release.");
+            throw new CoinException("Số Coin đang giữ không đủ để hoàn lại.");
         }
 
         wallet.setReservedBalance(wallet.getReservedBalance() - coinAmount);
