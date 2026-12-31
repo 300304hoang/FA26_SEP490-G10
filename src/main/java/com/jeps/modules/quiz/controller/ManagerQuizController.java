@@ -70,6 +70,7 @@ public class ManagerQuizController {
             model.addAttribute("quizForm", managerQuizService.toForm(quiz));
             model.addAttribute("published", "PUBLISHED".equals(quiz.status()));
             model.addAttribute("contentLocked", managerQuizService.isLocked(id));
+            model.addAttribute("ownLesson", managerQuizService.hasOwnLesson(id));
             addOptions(model);
             model.addAttribute("isEdit", true);
             model.addAttribute("linkedCount", managerQuizService.countQuizQuestions(id));
@@ -80,16 +81,24 @@ public class ManagerQuizController {
         }
     }
 
+    /** fromCourse có giá trị khi mở từ trang quản lý bài học: tạo xong thì quay về bài mới của khóa đó. */
     @PostMapping
-    public String create(@Valid @ModelAttribute("quizForm") ManagerQuizForm form,
-                         BindingResult result, Model model, RedirectAttributes redirectAttributes) {
-        if (result.hasErrors()) return formPage(form, model, false);
+    public String create(@Valid @ModelAttribute("quizForm") ManagerQuizForm form, BindingResult result,
+                         @RequestParam(required = false) Long fromCourse,
+                         Model model, RedirectAttributes redirectAttributes) {
+        model.addAttribute("returnCourseId", fromCourse);
+        if (result.hasErrors()) return createFormPage(form, model, fromCourse);
         try {
-            managerQuizService.create(form);
+            long lessonId = managerQuizService.create(form);
+            if (fromCourse != null) {
+                redirectAttributes.addFlashAttribute("lessonSuccess", "Đã tạo bản nháp “" + form.getTitle().trim()
+                        + "”. Bấm bút chì ở bài đó để thêm câu hỏi và xuất bản.");
+                return "redirect:/manager/lessons?courseId=" + fromCourse + "#lesson-" + lessonId;
+            }
             redirectAttributes.addFlashAttribute("quizSuccess", "Đã tạo quiz.");
         } catch (IllegalArgumentException | DataAccessException exception) {
             model.addAttribute("quizError", UserMessages.of(exception));
-            return formPage(form, model, false);
+            return createFormPage(form, model, fromCourse);
         }
         return "redirect:/manager/quizzes";
     }
@@ -122,6 +131,12 @@ public class ManagerQuizController {
         return "redirect:/manager/quizzes";
     }
 
+    private String createFormPage(ManagerQuizForm form, Model model, Long fromCourse) {
+        String view = formPage(form, model, false);
+        if (fromCourse != null) model.addAttribute("lessonGroups", managerQuizService.sourceLessonGroups(form.getLessonId()));
+        return view;
+    }
+
     private String formPage(ManagerQuizForm form, Model model, boolean isEdit) {
         model.addAttribute("quizForm", form);
         addOptions(model);
@@ -129,6 +144,7 @@ public class ManagerQuizController {
         if (isEdit) {
             model.addAttribute("published", managerQuizService.isPublished(form.getId()));
             model.addAttribute("contentLocked", managerQuizService.isLocked(form.getId()));
+            model.addAttribute("ownLesson", managerQuizService.hasOwnLesson(form.getId()));
             model.addAttribute("linkedCount", managerQuizService.countQuizQuestions(form.getId()));
         }
         return "pages/manager/quiz/form";

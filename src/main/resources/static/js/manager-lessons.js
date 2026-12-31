@@ -94,13 +94,13 @@
         }
     }
 
-    function updateColumnDomState(container) {
-        if (!container) return;
+    /** Đổi chỗ các bài trong một danh sách: dùng lại đúng các vị trí trong khóa mà danh sách đó đang chiếm. */
+    function updateListOrder(container) {
         var lessons = Array.prototype.slice.call(container.querySelectorAll('.manager-skill-lesson'));
+        var positions = lessons.map(function (card) { return Number(card.getAttribute('data-order')); })
+            .sort(function (a, b) { return a - b; });
         lessons.forEach(function (card, index) {
-            card.setAttribute('data-order', String(index + 1));
-            var badge = card.querySelector('.manager-lesson-order-badge');
-            if (badge) badge.textContent = String(index + 1);
+            card.setAttribute('data-order', String(positions[index]));
         });
     }
 
@@ -109,7 +109,9 @@
         var courseId = container.getAttribute('data-course-id');
         var chapter = container.getAttribute('data-chapter');
         var column = container.getAttribute('data-column');
-        var lessons = Array.prototype.slice.call(container.querySelectorAll('.manager-skill-lesson'));
+        // Server nhận thứ tự của cả nhóm kỹ năng, gồm cả bài trong nhóm con Flashcard / Luyện tập.
+        var lessons = Array.prototype.slice.call(container.closest('.manager-skill-card').querySelectorAll('.manager-skill-lesson'))
+            .sort(function (a, b) { return Number(a.getAttribute('data-order')) - Number(b.getAttribute('data-order')); });
         var ids = lessons.map(function (card) {
             return card.getAttribute('data-lesson-id');
         }).filter(Boolean);
@@ -152,8 +154,6 @@
     function initChapterLessonOrdering() {
         var containers = document.querySelectorAll('.manager-skill-lessons');
         containers.forEach(function (container) {
-            updateColumnDomState(container);
-
             var draggedCard = null;
 
             // Drag and drop events
@@ -228,13 +228,99 @@
                     c.classList.remove('drag-over-top', 'drag-over-bottom');
                 });
 
-                updateColumnDomState(container);
+                updateListOrder(container);
                 saveColumnOrder(container);
             });
         });
     }
 
     /* ------------------------------------------------ search and filter */
+    function normalizeText(str) {
+        if (!str) return '';
+        return str.toString()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/đ/g, 'd')
+            .replace(/Đ/g, 'd')
+            .trim();
+    }
+
+    /** Nhớ nhóm nào đang mở theo từng khóa học, để tải lại trang (sau khi sửa, xóa...) không bị thu gọn lại. */
+    var lessonListState = (function () {
+        var filtering = false;
+        var courseInput = document.querySelector('#lessonFilterForm input[name="courseId"]');
+        var storageKey = 'jeps-lesson-list-' + (courseInput ? courseInput.value : '');
+
+        function read() {
+            try { return JSON.parse(sessionStorage.getItem(storageKey)) || {}; } catch (e) { return {}; }
+        }
+
+        function setOpen(panel, open) {
+            panel.classList.toggle('show', open);
+            var toggle = document.querySelector('[data-bs-target="#' + panel.id + '"]');
+            if (!toggle) return;
+            toggle.classList.toggle('collapsed', !open);
+            toggle.setAttribute('aria-expanded', String(open));
+        }
+
+        function remember(event) {
+            var key = event.target.getAttribute('data-state-key');
+            if (!key || filtering) return;
+            var state = read();
+            state[key] = event.type === 'shown.bs.collapse';
+            try { sessionStorage.setItem(storageKey, JSON.stringify(state)); } catch (e) {}
+        }
+
+        document.addEventListener('shown.bs.collapse', remember);
+        document.addEventListener('hidden.bs.collapse', remember);
+
+        return {
+            keepOpen: function (panels) {
+                var state = read();
+                panels.forEach(function (panel) { state[panel.getAttribute('data-state-key')] = true; });
+                try { sessionStorage.setItem(storageKey, JSON.stringify(state)); } catch (e) {}
+            },
+            apply: function (isFiltering) {
+                filtering = isFiltering;
+                var state = read();
+                document.querySelectorAll('.manager-chapter [data-state-key]').forEach(function (panel) {
+                    var key = panel.getAttribute('data-state-key');
+                    // Mặc định như trang học viên: chương mở, nhóm kỹ năng thu gọn.
+                    var open = key in state ? state[key] : panel.parentNode.classList.contains('manager-chapter');
+                    setOpen(panel, isFiltering || open);
+                });
+            }
+        };
+    })();
+
+    /** Ô tìm khóa học trong dropdown chọn khóa: lọc ngay khi gõ, không phân biệt dấu. */
+    function initCourseSearch() {
+        var input = document.getElementById('courseSearchInput');
+        var picker = document.getElementById('coursePicker');
+        if (!input || !picker) return;
+        var empty = document.getElementById('courseSearchEmpty');
+        var options = Array.prototype.slice.call(document.querySelectorAll('.js-course-option'));
+
+        function filterCourses() {
+            var query = normalizeText(input.value);
+            var found = 0;
+            options.forEach(function (option) {
+                var matches = normalizeText(option.getAttribute('data-search')).indexOf(query) !== -1;
+                option.hidden = !matches;
+                if (matches) found++;
+            });
+            if (empty) empty.hidden = found > 0;
+        }
+
+        input.addEventListener('input', filterCourses);
+        picker.addEventListener('shown.bs.dropdown', function () { input.focus(); });
+        picker.addEventListener('hidden.bs.dropdown', function () {
+            input.value = '';
+            filterCourses();
+        });
+    }
+
     function initLessonSearchAndFilter() {
         var searchInput = document.getElementById('lessonSearchInput');
         if (!searchInput) return;
@@ -251,19 +337,15 @@
         var emptyMsg = document.getElementById('lessonFilterEmptyMessage');
         var emptyState = document.getElementById('lessonEmptyFilterState');
 
-        var allLessonCards = Array.prototype.slice.call(document.querySelectorAll('.manager-skill-lesson'));
+        // Bài thi giữa kỳ/cuối kỳ là cả một khối chương (data-exam-type), được lọc như một bài học.
+        var allLessonCards = Array.prototype.slice.call(document.querySelectorAll('.manager-skill-lesson, .manager-chapter[data-exam-type]'));
         var totalLessons = allLessonCards.length;
         if (totalCountEl) totalCountEl.textContent = String(totalLessons);
 
-        function normalizeText(str) {
-            if (!str) return '';
-            return str.toString()
-                .toLowerCase()
-                .normalize('NFD')
-                .replace(/[\u0300-\u036f]/g, '')
-                .replace(/đ/g, 'd')
-                .replace(/Đ/g, 'd')
-                .trim();
+        function countVisible(root) {
+            return Array.prototype.filter.call(root.querySelectorAll('.manager-skill-lesson'), function (card) {
+                return card.style.display !== 'none';
+            }).length;
         }
 
         function applyFilter() {
@@ -281,21 +363,15 @@
             // Filter individual lesson cards
             allLessonCards.forEach(function (card) {
                 var title = normalizeText(card.getAttribute('data-title') || '');
-                var desc = normalizeText(card.getAttribute('data-description') || '');
                 var cardChapter = (card.getAttribute('data-chapter') || '').trim();
                 var cardSkill = (card.getAttribute('data-skill') || '').trim().toUpperCase();
                 var cardFree = (card.getAttribute('data-free') || 'false').trim().toLowerCase();
+                var examType = card.getAttribute('data-exam-type') || '';
                 var isFlashcard = card.getAttribute('data-is-flashcard') === 'true';
                 var isPractice = card.getAttribute('data-is-practice') === 'true';
 
-                // 1. Text search (matches title, description, or tags text)
-                var matchesText = true;
-                if (query.length > 0) {
-                    var cardText = title + ' ' + desc;
-                    if (isFlashcard) cardText += ' flashcard';
-                    if (isPractice) cardText += ' practice luyen tap quiz';
-                    matchesText = cardText.indexOf(query) !== -1;
-                }
+                // 1. Text search (lesson title only)
+                var matchesText = title.indexOf(query) !== -1;
 
                 // 2. Chapter filter
                 var matchesChapter = true;
@@ -306,7 +382,9 @@
                 // 3. Skill / Type filter
                 var matchesSkill = true;
                 if (selectedSkill.length > 0) {
-                    if (selectedSkill === 'FLASHCARD') {
+                    if (examType || selectedSkill === 'MIDTERM' || selectedSkill === 'FINAL') {
+                        matchesSkill = examType === selectedSkill;
+                    } else if (selectedSkill === 'FLASHCARD') {
                         matchesSkill = isFlashcard;
                     } else if (selectedSkill === 'PRACTICE') {
                         matchesSkill = isPractice;
@@ -336,48 +414,30 @@
                     card.style.display = 'none';
                 }
 
+                if (examType) return;
+
                 // If filtering is active, disable drag to avoid broken order saves
                 card.setAttribute('draggable', isFiltering || card.dataset.locked === 'true' ? 'false' : 'true');
             });
 
-            // Update column headers & badges
-            var skillCards = document.querySelectorAll('.manager-skill-card');
-            skillCards.forEach(function (skillCard) {
-                var lessonsInCol = skillCard.querySelectorAll('.manager-skill-lesson');
-                var visibleInCol = 0;
-                lessonsInCol.forEach(function (card) {
-                    if (card.style.display !== 'none') visibleInCol++;
-                });
-                var countBadge = skillCard.querySelector('header b');
-                if (countBadge) {
-                    countBadge.textContent = String(visibleInCol);
-                }
-                var colLessonsContainer = skillCard.matches('.manager-skill-lessons') ? skillCard : skillCard.querySelector('.manager-skill-lessons');
-                if (colLessonsContainer) {
-                    if (isFiltering) {
-                        colLessonsContainer.classList.add('is-filtered');
-                    } else {
-                        colLessonsContainer.classList.remove('is-filtered');
-                    }
-                }
-                // Show subtle indicator if column has 0 visible items when filtered
-                var noLessonsEl = skillCard.querySelector('.manager-no-lessons');
-                if (noLessonsEl) {
-                    if (lessonsInCol.length > 0 && visibleInCol === 0 && isFiltering) {
-                        noLessonsEl.textContent = 'Không có bài học phù hợp';
-                        noLessonsEl.style.display = 'block';
-                    } else if (lessonsInCol.length === 0) {
-                        noLessonsEl.textContent = 'Chưa có bài học';
-                        noLessonsEl.style.display = 'block';
-                    } else {
-                        noLessonsEl.style.display = 'none';
-                    }
-                }
+            // Cập nhật số bài và ẩn các nhóm không còn bài nào khớp
+            document.querySelectorAll('.manager-skill-lessons').forEach(function (list) {
+                list.classList.toggle('is-filtered', isFiltering);
+                list.style.display = countVisible(list) === 0 ? 'none' : '';
+            });
+            document.querySelectorAll('.lesson-subgroup, .manager-skill-card').forEach(function (group) {
+                var total = group.querySelectorAll('.manager-skill-lesson').length;
+                var visible = countVisible(group);
+                // Nhóm con còn trống vẫn hiện khi không lọc, để bấm được nút thêm.
+                group.style.display = isFiltering && visible === 0 ? 'none' : '';
+                group.querySelector('.lesson-skill-count').textContent =
+                    (isFiltering ? visible + ' / ' : '') + total + ' bài học';
             });
 
             // Update chapters
             var chapterArticles = document.querySelectorAll('.manager-chapter');
             chapterArticles.forEach(function (chap) {
+                if (chap.hasAttribute('data-exam-type')) return;
                 var lessonsInChap = chap.querySelectorAll('.manager-skill-lesson');
                 var visibleInChap = 0;
                 lessonsInChap.forEach(function (card) {
@@ -401,6 +461,9 @@
                 }
             });
 
+            // Đang lọc thì mở hết các nhóm để thấy kết quả; bỏ lọc thì trả về trạng thái đã lưu
+            lessonListState.apply(isFiltering);
+
             // Update summary stats & empty states
             if (visibleCountEl) visibleCountEl.textContent = String(matchingCount);
             if (filterBadge) filterBadge.style.display = isFiltering ? 'inline-flex' : 'none';
@@ -412,18 +475,6 @@
                 if (emptyState) emptyState.style.display = 'none';
                 if (emptyMsg) emptyMsg.style.display = 'none';
             }
-
-            // Update active state on stat cards
-            var selectedSkillForCard = selectedSkill || '';
-            document.querySelectorAll('.js-stat-card').forEach(function (statCard) {
-                var cardSkill = (statCard.getAttribute('data-stat-skill') || '').toUpperCase();
-                if (cardSkill === selectedSkillForCard && (selectedSkillForCard || !isFiltering)) {
-                    statCard.classList.add('is-active-filter');
-                } else {
-                    statCard.classList.remove('is-active-filter');
-                }
-                statCard.setAttribute('aria-pressed', String(statCard.classList.contains('is-active-filter')));
-            });
 
             // Update URL query params without reloading
             try {
@@ -465,29 +516,36 @@
             });
         }
 
-        // Tuong tac click vao the thong ke de loc nhanh
-        document.querySelectorAll('.js-stat-card').forEach(function (statCard) {
-            statCard.addEventListener('click', function () {
-                var targetSkill = statCard.getAttribute('data-stat-skill') || '';
-                if (skillFilter) {
-                    skillFilter.value = targetSkill;
-                    applyFilter();
-                }
-            });
-        });
-
         // Initial run on page load
         applyFilter();
+    }
+
+    /** Vừa tạo xong flashcard / bài luyện tập: mở nhóm chứa bài mới và cuộn tới bài đó. */
+    function openNewLesson() {
+        if (!/^#lesson-\d+$/.test(window.location.hash)) return;
+        var row = document.getElementById(window.location.hash.slice(1));
+        window.history.replaceState({}, '', window.location.pathname + window.location.search);
+        if (!row) return;
+        var panels = [];
+        for (var el = row.parentElement; el; el = el.parentElement) {
+            if (el.hasAttribute('data-state-key')) panels.push(el);
+        }
+        lessonListState.keepOpen(panels);
+        window.addEventListener('load', function () { row.scrollIntoView({ block: 'center' }); });
     }
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', function () {
             initChapterLessonOrdering();
+            openNewLesson();
             initLessonSearchAndFilter();
+            initCourseSearch();
         });
     } else {
         initChapterLessonOrdering();
+        openNewLesson();
         initLessonSearchAndFilter();
+        initCourseSearch();
     }
 
     /* ------------------------------------------------------------ lesson popup */
@@ -1111,16 +1169,73 @@
         }
     });
 
-    document.querySelectorAll('.lesson-library-pick').forEach(function (item) {
-        var matchingRow = Array.from(document.querySelectorAll('[data-repeat="words"] [name="word"]'))
-            .find(function (input) { return input.value === (item.dataset.word || ''); });
-        if (matchingRow) {
-            matchingRow.closest('.lesson-word-grid').dataset.libraryEntry = item.dataset.entryId;
-            item.classList.add('is-selected');
-            item.setAttribute('aria-pressed', 'true');
-        }
-    });
+    /* Đánh dấu các từ trong thư viện đã có trong bài: khớp đúng mục đã chọn trước, rồi mới khớp theo mặt chữ. */
+    function refreshVocabularyPicks() {
+        var picks = Array.from(document.querySelectorAll('.lesson-library-pick'));
+        var rows = Array.from(document.querySelectorAll('[data-repeat="words"] .lesson-word-grid:not(.lesson-word-head)'));
+        var listed = picks.map(function (item) { return item.dataset.entryId; });
+        picks.forEach(function (item) {
+            var row = rows.find(function (candidate) { return candidate.dataset.libraryEntry === item.dataset.entryId; })
+                || rows.find(function (candidate) {
+                    return listed.indexOf(candidate.dataset.libraryEntry) < 0
+                        && candidate.querySelector('[name="word"]').value === (item.dataset.word || '');
+                });
+            if (row) row.dataset.libraryEntry = item.dataset.entryId;
+            item.classList.toggle('is-selected', !!row);
+            item.setAttribute('aria-pressed', String(!!row));
+        });
+    }
 
+    /* Đổi cấp độ / tìm trong thư viện: chỉ tải lại khung thư viện, không đụng tới form đang soạn. */
+    var libraryPanel = document.querySelector('.lesson-library');
+    if (libraryPanel) {
+        var libraryRequest = 0;
+        var loadLibrary = function (url, focusSelector) {
+            var current = ++libraryRequest;
+            libraryPanel.setAttribute('aria-busy', 'true');
+            fetch(url.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+                .then(function (response) {
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    return response.text();
+                })
+                .then(function (html) {
+                    if (current !== libraryRequest) return;
+                    var fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('.lesson-library');
+                    if (!fresh) throw new Error('Missing library panel');
+                    libraryPanel.innerHTML = fresh.innerHTML;
+                    refreshVocabularyPicks();
+                    refreshKanjiCards();
+                    refreshGrammarCards();
+                    var focusTarget = libraryPanel.querySelector(focusSelector);
+                    if (focusTarget) focusTarget.focus();
+                })
+                .catch(function (error) {
+                    if (current !== libraryRequest) return;
+                    console.error('Could not load the lesson library:', error);
+                    window.jepsDialog.notice('Không tải được thư viện. Nội dung đang soạn vẫn được giữ nguyên, vui lòng thử lại.');
+                })
+                .finally(function () {
+                    if (current === libraryRequest) libraryPanel.removeAttribute('aria-busy');
+                });
+        };
+
+        libraryPanel.addEventListener('click', function (event) {
+            var level = event.target.closest('.lesson-library-level');
+            if (!level) return;
+            event.preventDefault();
+            var url = new URL(level.href);
+            url.searchParams.set('q', libraryPanel.querySelector('[name="q"]').value.trim());
+            loadLibrary(url, '.lesson-library-level.is-active');
+        });
+        libraryPanel.addEventListener('submit', function (event) {
+            event.preventDefault();
+            var url = new URL(event.target.action);
+            url.search = new URLSearchParams(new FormData(event.target)).toString();
+            loadLibrary(url, '[name="q"]');
+        });
+    }
+
+    refreshVocabularyPicks();
     refreshKanjiCards();
     refreshGrammarCards();
     document.addEventListener('input', function (event) {

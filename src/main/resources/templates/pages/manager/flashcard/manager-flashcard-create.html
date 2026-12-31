@@ -7,9 +7,10 @@
         <form method="post"
               th:action="${editMode} ? @{/manager/flashcards/sets/{id}(id=${representativeId})} : @{/manager/flashcards/sets}"
               th:object="${flashcardSetForm}" id="flashcardSetForm">
+            <input type="hidden" name="fromCourse" th:if="${returnCourseId != null}" th:value="${returnCourseId}">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                 <div>
-                    <a class="text-decoration-none small" th:href="@{/manager/flashcards}">
+                    <a class="text-decoration-none small" th:href="${returnCourseId != null} ? @{/manager/lessons(courseId=${returnCourseId})} : @{/manager/flashcards}">
                         <i class="bi bi-arrow-left me-1"></i>Quay lại danh sách
                     </a>
                     <h1 class="h3 fw-bold mt-2 mb-1" style="color:var(--navy-dark);"
@@ -20,7 +21,7 @@
                     </p>
                 </div>
                 <div class="d-flex gap-2">
-                    <a class="btn btn-outline-secondary" th:href="@{/manager/flashcards}">Huỷ</a>
+                    <a class="btn btn-outline-secondary" th:href="${returnCourseId != null} ? @{/manager/lessons(courseId=${returnCourseId})} : @{/manager/flashcards}">Huỷ</a>
                     <button class="btn btn-primary px-4" type="submit" th:unless="${contentLocked == true}">
                         <i class="bi bi-check2 me-1"></i><span th:text="${editMode} ? 'Lưu bộ thẻ' : 'Tạo bộ thẻ'">Tạo bộ thẻ</span>
                     </button>

@@ -390,23 +390,9 @@ public class LessonRepository {
         return new HashSet<>(ids);
     }
 
-    /** Số flashcard của từng bài học (bài không có thẻ thì không có trong kết quả). */
-    public Map<Long, Integer> countFlashcards(List<Long> lessonIds) {
-        return numberByLesson("SELECT lesson_id, COUNT(*) AS total FROM flashcards WHERE lesson_id IN (%s) GROUP BY lesson_id", lessonIds);
-    }
-
     /** Flashcard đầu tiên của từng bài học, dùng làm ID mở trang sửa cả bộ thẻ. */
     public Map<Long, Integer> findFlashcardSetIds(List<Long> lessonIds) {
         return numberByLesson("SELECT lesson_id, MIN(flashcard_id) AS total FROM flashcards WHERE lesson_id IN (%s) GROUP BY lesson_id", lessonIds);
-    }
-
-    /** Số câu hỏi trong quiz của từng bài học, không tính đoạn văn/bài nghe đi kèm và quiz riêng của học viên. */
-    public Map<Long, Integer> countQuizQuestions(List<Long> lessonIds) {
-        return numberByLesson("""
-                SELECT z.lesson_id, COUNT(*) AS total
-                FROM quizzes z JOIN quiz_questions zq ON zq.quiz_id = z.quiz_id JOIN questions q ON q.id = zq.question_id
-                WHERE z.lesson_id IN (%s) AND z.owner_user_id IS NULL AND COALESCE(q.question_type, '') <> 'PASSAGE'
-                GROUP BY z.lesson_id""", lessonIds);
     }
 
     private Map<Long, Integer> numberByLesson(String sql, List<Long> lessonIds) {

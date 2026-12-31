@@ -8,12 +8,12 @@ import com.jeps.modules.flashcard.repository.FlashcardRepository;
 import com.jeps.modules.manager.courses.dto.CourseOption;
 import com.jeps.modules.manager.courses.dto.CourseVersionState;
 import com.jeps.modules.manager.courses.repository.CourseExamRepository;
-import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetCardForm;
 import com.jeps.modules.manager.flashcards.dto.ManagerFlashcardSetForm;
 import com.jeps.modules.manager.flashcards.service.ManagerFlashcardService;
 import com.jeps.modules.course.entity.Lesson;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.LessonDetail;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.ChapterGroup;
+import com.jeps.modules.manager.lessons.dto.LessonDtos.LessonSubgroup;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.SkillColumn;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.LessonInput;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.LessonRow;
@@ -22,6 +22,7 @@ import com.jeps.modules.manager.lessons.dto.LessonDtos.PracticeQuizView;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.LibraryItem;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.SkillTab;
 import com.jeps.modules.manager.lessons.dto.LessonDtos.LessonStats;
+import com.jeps.modules.manager.lessons.repository.LessonRepository.LessonKindIds;
 import com.jeps.modules.manager.lessons.service.LessonDetailService;
 import com.jeps.modules.manager.lessons.service.LessonAudioStorageService;
 import com.jeps.modules.manager.lessons.service.LessonService;
@@ -204,9 +205,7 @@ public class ManagerLessonController {
                 ? lessonService.findStudiedLessonIds(selectedCourseId, lessonIds)
                 : java.util.Set.of();
         model.addAttribute("studiedLessonIds", studiedLessonIds);
-        model.addAttribute("flashcardCounts", lessonService.countFlashcards(lessonIds));
         model.addAttribute("flashcardSetIds", lessonService.findFlashcardSetIds(lessonIds));
-        model.addAttribute("quizQuestionCounts", lessonService.countQuizQuestions(lessonIds));
 
         Map<Long, List<String>> lessonTags = new java.util.LinkedHashMap<>();
         for (LessonRow lesson : allLessons) {
@@ -298,23 +297,16 @@ public class ManagerLessonController {
         model.addAttribute("availableMidtermExams", availableMidtermExams);
         model.addAttribute("availableFinalExams", availableFinalExams);
         model.addAttribute("midtermWarning", midtermWarning);
-        List<ChapterGroup> chapterGroups = chapterNames.stream().map(name -> new ChapterGroup(name, 0, List.of(
-                chapterColumn(name, "VOCABULARY,KANJI", "Từ vựng & Kanji", "語", allLessons),
-                chapterColumn(name, "GRAMMAR", "Ngữ pháp", "文", allLessons),
-                chapterColumn(name, "READING,LISTENING", "Đọc hiểu & Nghe hiểu", "聴", allLessons)
-        ))).map(group -> new ChapterGroup(group.name(),
-                (int) allLessons.stream().filter(lesson -> group.name().equals(chapterName(lesson))).count(),
-                group.columns())).collect(Collectors.toCollection(ArrayList::new));
-        for (int index = 0; index < chapterGroups.size(); index++) {
-            ChapterGroup group = chapterGroups.get(index);
-            List<LessonRow> unclassified = allLessons.stream()
-                    .filter(lesson -> chapterName(lesson).equals(group.name()))
-                    .filter(lesson -> !isKnownSkill(lesson.skillValue())).toList();
-            List<SkillColumn> columns = new ArrayList<>(group.columns());
-            columns.add(new SkillColumn("OTHER", "Khác", "▤", unclassified));
-            chapterGroups.set(index, new ChapterGroup(group.name(), group.lessonCount(), columns));
-        }
-        chapterGroups = List.copyOf(chapterGroups);
+        LessonKindIds lessonKinds = lessonService.findLessonKindIds(selectedCourseId);
+        List<ChapterGroup> chapterGroups = chapterNames.stream().map(name -> {
+            List<LessonRow> chapterLessons = allLessons.stream()
+                    .filter(lesson -> name.equals(chapterName(lesson))).toList();
+            return new ChapterGroup(name, chapterLessons.size(), skillColumns(chapterLessons, lessonKinds, contentLocked));
+        }).toList();
+        // Vị trí trong toàn khóa: kéo thả trong một nhóm con chỉ đổi chỗ các bài của nhóm đó.
+        Map<Long, Integer> lessonPositions = new java.util.HashMap<>();
+        for (int index = 0; index < lessonIds.size(); index++) lessonPositions.put(lessonIds.get(index), index);
+        model.addAttribute("lessonPositions", lessonPositions);
         model.addAttribute("chapterGroups", chapterGroups);
         model.addAttribute("chapterNames", chapterNames);
 
@@ -499,6 +491,11 @@ public class ManagerLessonController {
         if (detailId != null && request != null && "XMLHttpRequest".equalsIgnoreCase(request.getHeader("X-Requested-With"))) {
             return "pages/manager/lesson/manager-lessons :: lessonDetailContainer";
         }
+        // Đổi cấp độ hoặc tìm trong thư viện khi đang soạn bài: chỉ trả về khung thư viện, form giữ nguyên trên trang.
+        if (modalOpen && librarySupported && "library".equalsIgnoreCase(libraryTab)
+                && request != null && "XMLHttpRequest".equalsIgnoreCase(request.getHeader("X-Requested-With"))) {
+            return "pages/manager/lesson/manager-lessons :: lessonLibrary";
+        }
 
         return VIEW;
     }
@@ -514,17 +511,50 @@ public class ManagerLessonController {
     }
 
     /**
-     * Tạo một cột kỹ năng trong chương, gồm các bài thuộc những kỹ năng được nhận.
+     * Chia bài học của một chương theo nhóm kỹ năng như danh sách bài học của học viên; bỏ nhóm không có bài.
+     * Khi sửa được, nhóm con Flashcard / Luyện tập còn trống vẫn hiện để có chỗ bấm nút thêm.
      */
-    private SkillColumn chapterColumn(String chapter, String skillValues, String label, String glyph,
-                                      List<LessonRow> lessons) {
+    private List<SkillColumn> skillColumns(List<LessonRow> lessons, LessonKindIds kinds, boolean contentLocked) {
+        return java.util.stream.Stream.of(
+                skillColumn("VOCABULARY", "Từ vựng", "語", lessons, kinds, contentLocked),
+                skillColumn("KANJI", "Hán tự", "漢", lessons, kinds, contentLocked),
+                skillColumn("GRAMMAR", "Ngữ pháp", "文", lessons, kinds, contentLocked),
+                skillColumn("READING,LISTENING", "Đọc hiểu - Nghe hiểu", "読", lessons, kinds, contentLocked),
+                skillColumn("OTHER", "Khác", "他", lessons, kinds, contentLocked)
+        ).filter(column -> column.count() > 0).toList();
+    }
+
+    /**
+     * Tạo một nhóm kỹ năng; Từ vựng, Hán tự và Ngữ pháp có thêm nhóm con Flashcard và Luyện tập.
+     */
+    private SkillColumn skillColumn(String skillValues, String label, String glyph,
+                                    List<LessonRow> lessons, LessonKindIds kinds, boolean contentLocked) {
         List<String> accepted = List.of(skillValues.split(","));
-        return new SkillColumn(skillValues, label, glyph, lessons.stream()
-                .filter(lesson -> chapter.equals(chapterName(lesson)))
-                .filter(lesson -> {
-                    SkillTypeEnum skill = SkillTypeEnum.fromParam(lesson.skillValue());
-                    return skill != null && accepted.contains(skill.getValue());
-                }).toList());
+        List<LessonRow> columnLessons = lessons.stream().filter(lesson -> {
+            SkillTypeEnum skill = SkillTypeEnum.fromParam(lesson.skillValue());
+            return accepted.contains(skill == null ? "OTHER" : skill.getValue());
+        }).toList();
+        if (!List.of("VOCABULARY", "KANJI", "GRAMMAR").contains(skillValues)) {
+            return new SkillColumn(skillValues, label, glyph, columnLessons, List.of());
+        }
+        Map<String, List<LessonRow>> byKind = columnLessons.stream()
+                .collect(Collectors.groupingBy(lesson -> lessonKind(lesson, kinds)));
+        List<LessonSubgroup> subgroups = java.util.stream.Stream.of(
+                new LessonSubgroup("FLASHCARD", "Flashcard", "bi-card-text", byKind.getOrDefault("FLASHCARD", List.of())),
+                new LessonSubgroup("PRACTICE", "Luyện tập", "bi-pencil-square", byKind.getOrDefault("PRACTICE", List.of()))
+        ).filter(subgroup -> !contentLocked || !subgroup.lessons().isEmpty()).toList();
+        return new SkillColumn(skillValues, label, glyph, byKind.getOrDefault("LESSON", List.of()), subgroups);
+    }
+
+    /**
+     * Loại của bài học theo cùng quy tắc với trang học viên: flashcard, luyện tập hoặc bài học thường.
+     */
+    private static String lessonKind(LessonRow lesson, LessonKindIds kinds) {
+        String title = lesson.title() == null ? "" : lesson.title().trim().toLowerCase(java.util.Locale.ROOT);
+        if (title.startsWith("flashcard") || kinds.flashcardLessonIds().contains(lesson.id())) return "FLASHCARD";
+        if (LessonService.isPracticeTitle(title)
+                || kinds.practiceLessonIds().contains(lesson.id())) return "PRACTICE";
+        return "LESSON";
     }
 
     /**
@@ -1538,38 +1568,20 @@ public class ManagerLessonController {
     }
 
     /**
-     * Hiển thị trang tạo flashcard với thông tin bài học đã được điền trước:
-     * - Bài học (lessonId và tên bộ thẻ)
-     * - Cấp độ JLPT của khóa học chứa bài học
-     * - Danh sách thẻ từ vựng / kanji / ngữ pháp trích xuất từ bài học
+     * Trang tạo flashcard mở từ một nhóm bài học: form để trống, chỉ giới hạn bài nguồn trong nhóm và nhớ khóa học để quay về.
      */
     @GetMapping("/flashcard/new")
     public String newFlashcardFromLesson(@RequestParam(name = "lessonId", required = false) Long lessonId, Model model) {
         ManagerFlashcardSetForm form = new ManagerFlashcardSetForm();
+        java.util.Set<Long> sourceIds = new java.util.HashSet<>();
         if (lessonId != null) {
-            form.setLessonId(lessonId);
             try {
                 lessonService.findLesson(lessonId).ifPresent(lesson -> {
-                    String title = lesson.title();
-                    if (title != null && !title.isBlank()) {
-                        String trimmedTitle = title.trim();
-                        form.setDeckName(trimmedTitle.toLowerCase().startsWith("flashcard")
-                                ? trimmedTitle
-                                : "Flashcard: " + trimmedTitle);
-                    }
-
-                    String jlptLevel = courseLevelOf(lesson.courseId());
-                    if (jlptLevel != null && !jlptLevel.isBlank()) {
-                        form.setJlptLevel(jlptLevel.trim().toUpperCase());
-                    }
-
-                    List<ManagerFlashcardSetCardForm> cards = extractCardsFromLesson(lesson);
-                    if (!cards.isEmpty()) {
-                        form.setCards(cards);
-                    }
+                    sourceIds.addAll(LessonService.sourceLessonIds(lessonService.findLessons(lesson.courseId()), lesson));
+                    model.addAttribute("returnCourseId", lesson.courseId());
                 });
             } catch (DataAccessException | TransactionException exception) {
-                log.warn("Could not pre-fill lesson data for flashcard form (lessonId={})", lessonId, exception);
+                log.warn("Could not load the lesson group for flashcard form (lessonId={})", lessonId, exception);
             }
         }
         model.addAttribute("flashcardSetForm", form);
@@ -1583,6 +1595,9 @@ public class ManagerLessonController {
                 lessonTitles.put(l.getId(), t);
                 lessonOptions.add(new FlashcardLessonOption(l.getId(), t));
             }
+            // Mở từ một nhóm bài học: chỉ cho chọn các bài nguồn cùng nhóm.
+            List<FlashcardLessonOption> scoped = lessonOptions.stream().filter(option -> sourceIds.contains(option.id())).toList();
+            if (!scoped.isEmpty()) lessonOptions = scoped;
             model.addAttribute("lessons", lessonOptions);
             model.addAttribute("lessonTitles", lessonTitles);
             model.addAttribute("lessonsAvailable", true);
@@ -1597,30 +1612,25 @@ public class ManagerLessonController {
     }
 
     /**
-     * Hiển thị trang tạo bài luyện tập (quiz) với thông tin bài học đã được chọn sẵn từ lesson workspace.
+     * Trang tạo quiz mở từ một nhóm bài học: form để trống, chỉ giới hạn bài nguồn trong nhóm và nhớ khóa học để quay về.
      */
     @GetMapping({"/quiz/new", "/quizzes/new"})
     public String newQuizFromLesson(@RequestParam(name = "lessonId", required = false) Long lessonId, Model model) {
         ManagerQuizForm form = new ManagerQuizForm();
+        // Quiz mới chưa có câu hỏi nên chỉ được tạo ở trạng thái DRAFT.
+        form.setStatus("DRAFT");
         if (lessonId != null) {
-            form.setLessonId(lessonId);
             try {
-                lessonService.findLesson(lessonId).ifPresent(lesson -> {
-                    String title = lesson.title();
-                    if (title != null && !title.isBlank()) {
-                        form.setTitle("Luyện tập: " + title.trim());
-                    }
-                });
+                lessonService.findLesson(lessonId)
+                        .ifPresent(lesson -> model.addAttribute("returnCourseId", lesson.courseId()));
             } catch (DataAccessException | TransactionException exception) {
-                log.warn("Could not pre-fill lesson data for quiz form (lessonId={})", lessonId, exception);
+                log.warn("Could not load the lesson for quiz form (lessonId={})", lessonId, exception);
             }
-            // Quiz mới chưa có câu hỏi nên chỉ được tạo ở trạng thái DRAFT.
-            form.setStatus("DRAFT");
-            form.setPassingScore(80);
         }
         model.addAttribute("quizForm", form);
         try {
-            model.addAttribute("lessonGroups", managerQuizService.lessonGroups());
+            model.addAttribute("lessonGroups", lessonId == null
+                    ? managerQuizService.lessonGroups() : managerQuizService.sourceLessonGroups(lessonId));
             model.addAttribute("statuses", managerQuizService.statuses());
         } catch (DataAccessException | TransactionException exception) {
             log.error("Could not load options for quiz prefill form", exception);
@@ -1692,334 +1702,6 @@ public class ManagerLessonController {
      */
     private LessonStudyView buildLessonStudyView(LessonRow lesson) {
         return lessonDetailService.buildLessonStudyView(lesson);
-    }
-
-    /** Trích xuất thẻ flashcard từ bài học (từ vựng, kanji, hoặc ngữ pháp). */
-    private List<ManagerFlashcardSetCardForm> extractCardsFromLesson(LessonRow lesson) {
-        List<ManagerFlashcardSetCardForm> cards = new ArrayList<>();
-        SkillTypeEnum skill = SkillTypeEnum.fromParam(lesson.skillValue());
-        LessonDetail detail = null;
-        try {
-            detail = lessonDetailService.findDetail(lesson.id()).orElse(null);
-        } catch (Exception exception) {
-            log.warn("Could not read lesson detail for flashcard prefill (lessonId={})", lesson.id(), exception);
-        }
-
-        Map<String, Object> detailForm = Map.of();
-        if (skill != null) {
-            try {
-                detailForm = lessonDetailService.buildForm(skill, detail != null ? detail.sourceEntryId() : null, lesson, detail);
-            } catch (Exception exception) {
-                log.warn("Could not build skill form for flashcard prefill (lessonId={})", lesson.id(), exception);
-            }
-        }
-
-        if (skill == SkillTypeEnum.VOCABULARY) {
-            extractVocabularyCards(cards, detailForm, lesson);
-        } else if (skill == SkillTypeEnum.KANJI) {
-            extractKanjiCards(cards, detailForm, lesson);
-        } else if (skill == SkillTypeEnum.GRAMMAR) {
-            extractGrammarCards(cards, detailForm, lesson);
-        }
-
-        // Nếu kỹ năng khác hoặc chưa trích xuất được thẻ, kiểm tra flashcard đã lưu trong DB của bài học
-        if (cards.isEmpty()) {
-            try {
-                List<Flashcard> existingFlashcards = flashcardRepository.findByLessonId(lesson.id());
-                if (existingFlashcards != null && !existingFlashcards.isEmpty()) {
-                    for (Flashcard fc : existingFlashcards) {
-                        if (fc.getVocabulary() != null && !fc.getVocabulary().isBlank()) {
-                            ManagerFlashcardSetCardForm card = new ManagerFlashcardSetCardForm();
-                            card.setVocabulary(fc.getVocabulary().trim());
-                            card.setReading(fc.getReading() != null ? fc.getReading().trim() : "");
-                            card.setMeaning(fc.getMeaning() != null && !fc.getMeaning().isBlank()
-                                    ? fc.getMeaning().trim() : card.getVocabulary());
-                            card.setExampleSentence(fc.getExampleSentence() != null ? fc.getExampleSentence().trim() : "");
-                            cards.add(card);
-                        }
-                    }
-                }
-            } catch (Exception exception) {
-                log.warn("Could not read existing flashcards for prefill (lessonId={})", lesson.id(), exception);
-            }
-        }
-
-        // Fallback: tối thiểu 1 thẻ với tên bài học và mô tả/nội dung
-        if (cards.isEmpty()) {
-            ManagerFlashcardSetCardForm card = new ManagerFlashcardSetCardForm();
-            String title = lesson.title() != null && !lesson.title().isBlank() ? lesson.title().trim() : "Từ vựng";
-            String desc = lesson.description() != null && !lesson.description().isBlank() ? lesson.description().trim()
-                    : lesson.content() != null && !lesson.content().isBlank() ? lesson.content().trim() : title;
-            card.setVocabulary(title);
-            card.setMeaning(desc);
-            cards.add(card);
-        }
-
-        return cards;
-    }
-
-    /**
-     * Tạo thẻ flashcard từ danh sách từ vựng của bài học.
-     */
-    private void extractVocabularyCards(List<ManagerFlashcardSetCardForm> cards, Map<String, Object> form, LessonRow lesson) {
-        Object wordsObj = form.get("words");
-        if (wordsObj instanceof List<?> wordsList) {
-            for (Object obj : wordsList) {
-                if (obj instanceof Map<?, ?> map) {
-                    String vocab = stringValue(map.get("word"));
-                    String reading = stringValue(map.get("wordReading"));
-                    if (reading.isBlank()) reading = stringValue(map.get("reading"));
-                    String meaning = stringValue(map.get("wordMeaning"));
-                    if (meaning.isBlank()) meaning = stringValue(map.get("meaning"));
-                    String example = stringValue(map.get("wordExample"));
-                    if (example.isBlank()) example = stringValue(map.get("example_sentence"));
-                    if (!vocab.isBlank()) {
-                        ManagerFlashcardSetCardForm card = new ManagerFlashcardSetCardForm();
-                        card.setVocabulary(vocab);
-                        card.setReading(reading);
-                        card.setMeaning(!meaning.isBlank() ? meaning : vocab);
-                        card.setExampleSentence(example);
-                        cards.add(card);
-                    }
-                }
-            }
-        }
-
-        if (cards.isEmpty()) {
-            Object wordObj = form.get("word");
-            if (wordObj instanceof List<?> wordList) {
-                List<?> readingList = form.get("wordReading") instanceof List<?> l ? l : List.of();
-                List<?> meaningList = form.get("wordMeaning") instanceof List<?> l ? l : List.of();
-                List<?> exampleList = form.get("wordExample") instanceof List<?> l ? l : List.of();
-                for (int i = 0; i < wordList.size(); i++) {
-                    String w = stringValue(wordList.get(i));
-                    if (!w.isBlank()) {
-                        String r = i < readingList.size() ? stringValue(readingList.get(i)) : "";
-                        String m = i < meaningList.size() ? stringValue(meaningList.get(i)) : "";
-                        String ex = i < exampleList.size() ? stringValue(exampleList.get(i)) : "";
-                        ManagerFlashcardSetCardForm card = new ManagerFlashcardSetCardForm();
-                        card.setVocabulary(w);
-                        card.setReading(r);
-                        card.setMeaning(!m.isBlank() ? m : w);
-                        card.setExampleSentence(ex);
-                        cards.add(card);
-                    }
-                }
-            } else if (wordObj instanceof String w && !w.isBlank()) {
-                ManagerFlashcardSetCardForm card = new ManagerFlashcardSetCardForm();
-                card.setVocabulary(w);
-                card.setReading(stringValue(form.get("wordReading")));
-                String m = stringValue(form.get("wordMeaning"));
-                card.setMeaning(!m.isBlank() ? m : w);
-                card.setExampleSentence(stringValue(form.get("wordExample")));
-                cards.add(card);
-            }
-        }
-
-        if (cards.isEmpty() && lesson.content() != null && !lesson.content().isBlank()) {
-            for (String line : lesson.content().split("\\r?\\n")) {
-                line = line.trim();
-                if (line.isEmpty()) continue;
-                String vocab = "", reading = "", meaning = "";
-                if (line.contains("（") && line.contains("）") && line.contains(":")) {
-                    int p1 = line.indexOf("（");
-                    int p2 = line.indexOf("）");
-                    int p3 = line.indexOf(":");
-                    vocab = line.substring(0, p1).trim();
-                    reading = line.substring(p1 + 1, p2).trim();
-                    meaning = line.substring(p3 + 1).trim();
-                } else if (line.contains("(") && line.contains(")") && line.contains(":")) {
-                    int p1 = line.indexOf("(");
-                    int p2 = line.indexOf(")");
-                    int p3 = line.indexOf(":");
-                    vocab = line.substring(0, p1).trim();
-                    reading = line.substring(p1 + 1, p2).trim();
-                    meaning = line.substring(p3 + 1).trim();
-                } else if (line.contains(":")) {
-                    int p3 = line.indexOf(":");
-                    vocab = line.substring(0, p3).trim();
-                    meaning = line.substring(p3 + 1).trim();
-                } else if (line.contains("—")) {
-                    int p3 = line.indexOf("—");
-                    vocab = line.substring(0, p3).trim();
-                    meaning = line.substring(p3 + 1).trim();
-                } else if (line.contains("-")) {
-                    int p3 = line.indexOf("-");
-                    vocab = line.substring(0, p3).trim();
-                    meaning = line.substring(p3 + 1).trim();
-                } else {
-                    vocab = line;
-                    meaning = lesson.title();
-                }
-                if (!vocab.isBlank()) {
-                    ManagerFlashcardSetCardForm card = new ManagerFlashcardSetCardForm();
-                    card.setVocabulary(vocab);
-                    card.setReading(reading);
-                    card.setMeaning(!meaning.isBlank() ? meaning : vocab);
-                    cards.add(card);
-                }
-            }
-        }
-    }
-
-    /**
-     * Tạo thẻ flashcard từ dữ liệu Kanji của bài học.
-     */
-    private void extractKanjiCards(List<ManagerFlashcardSetCardForm> cards, Map<String, Object> form, LessonRow lesson) {
-        // buildForm luôn trả về "kanjis" (bài cũ một chữ được chuyển thành danh sách một phần tử).
-        List<Map<?, ?>> kanjiRows = new ArrayList<>();
-        if (form.get("kanjis") instanceof List<?> kanjiList) {
-            for (Object item : kanjiList) {
-                if (item instanceof Map<?, ?> map) kanjiRows.add(map);
-            }
-        }
-        if (kanjiRows.isEmpty()) kanjiRows.add(form);
-
-        for (Map<?, ?> kanji : kanjiRows) {
-            String character = stringValue(kanji.get("character"));
-            if (character.isBlank()) continue;
-            String onReading = stringValue(kanji.get("onReading"));
-            if (onReading.isBlank()) onReading = stringValue(kanji.get("on_reading"));
-            String kunReading = stringValue(kanji.get("kunReading"));
-            if (kunReading.isBlank()) kunReading = stringValue(kanji.get("kun_reading"));
-            String kanjiMeaning = stringValue(kanji.get("kanjiMeaning"));
-            if (kanjiMeaning.isBlank()) kanjiMeaning = stringValue(kanji.get("meaning"));
-            Object strokeCount = kanji.get("strokeCount");
-            if (strokeCount == null) strokeCount = kanji.get("stroke_count");
-            String radical = stringValue(kanji.get("radical"));
-
-            ManagerFlashcardSetCardForm card = new ManagerFlashcardSetCardForm();
-            card.setVocabulary(character);
-            List<String> readings = new ArrayList<>();
-            if (!onReading.isBlank()) readings.add("Âm On: " + onReading);
-            if (!kunReading.isBlank()) readings.add("Âm Kun: " + kunReading);
-            card.setReading(String.join(" | ", readings));
-            card.setMeaning(!kanjiMeaning.isBlank() ? kanjiMeaning : lesson.title());
-            StringBuilder meta = new StringBuilder();
-            if (strokeCount != null && !strokeCount.toString().isBlank()) {
-                meta.append("Số nét: ").append(strokeCount);
-            }
-            if (!radical.isBlank()) {
-                if (meta.length() > 0) meta.append(" · ");
-                meta.append("Bộ: ").append(radical);
-            }
-            if (meta.length() > 0) {
-                card.setExampleSentence(meta.toString());
-            }
-            cards.add(card);
-        }
-
-        Object compoundsObj = form.get("compounds");
-        if (compoundsObj instanceof List<?> compList) {
-            for (Object obj : compList) {
-                if (obj instanceof Map<?, ?> compMap) {
-                    String cWord = stringValue(compMap.get("compoundWord"));
-                    if (cWord.isBlank()) cWord = stringValue(compMap.get("word"));
-                    String cReading = stringValue(compMap.get("compoundReading"));
-                    if (cReading.isBlank()) cReading = stringValue(compMap.get("reading"));
-                    String cMeaning = stringValue(compMap.get("compoundMeaning"));
-                    if (cMeaning.isBlank()) cMeaning = stringValue(compMap.get("meaning"));
-                    if (!cWord.isBlank()) {
-                        ManagerFlashcardSetCardForm compCard = new ManagerFlashcardSetCardForm();
-                        compCard.setVocabulary(cWord);
-                        compCard.setReading(cReading);
-                        compCard.setMeaning(!cMeaning.isBlank() ? cMeaning : cWord);
-                        cards.add(compCard);
-                    }
-                }
-            }
-        }
-
-        if (cards.isEmpty() && lesson.content() != null && !lesson.content().isBlank()) {
-            String content = lesson.content().trim();
-            String vocab = content, meaning = "";
-            if (content.contains("—")) {
-                String[] parts = content.split("—", 2);
-                vocab = parts[0].trim();
-                meaning = parts[1].trim();
-            } else if (content.contains("-")) {
-                String[] parts = content.split("-", 2);
-                vocab = parts[0].trim();
-                meaning = parts[1].trim();
-            }
-            if (!vocab.isBlank()) {
-                ManagerFlashcardSetCardForm card = new ManagerFlashcardSetCardForm();
-                card.setVocabulary(vocab);
-                card.setMeaning(!meaning.isBlank() ? meaning : lesson.title());
-                cards.add(card);
-            }
-        }
-    }
-
-    /**
-     * Tạo thẻ flashcard từ dữ liệu Ngữ pháp của bài học.
-     */
-    private void extractGrammarCards(List<ManagerFlashcardSetCardForm> cards, Map<String, Object> form, LessonRow lesson) {
-        // buildForm luôn trả về "grammars" (bài cũ một mẫu được chuyển thành danh sách một phần tử): mỗi mẫu một thẻ.
-        List<Map<?, ?>> grammarRows = new ArrayList<>();
-        if (form.get("grammars") instanceof List<?> grammarList) {
-            for (Object item : grammarList) {
-                if (item instanceof Map<?, ?> map) grammarRows.add(map);
-            }
-        }
-        if (grammarRows.isEmpty()) grammarRows.add(form);
-        boolean single = grammarRows.size() == 1;
-
-        for (Map<?, ?> grammar : grammarRows) {
-            String pattern = stringValue(grammar.get("pattern"));
-            String grammarMeaning = stringValue(grammar.get("meaning"));
-            String usageNote = stringValue(grammar.get("description"));
-            if (usageNote.isBlank()) usageNote = stringValue(grammar.get("usage_note"));
-
-            StringBuilder exampleText = new StringBuilder();
-            if (grammar.get("examples") instanceof List<?> exList) {
-                for (Object obj : exList) {
-                    if (obj instanceof Map<?, ?> exMap) {
-                        String jp = stringValue(exMap.get("exampleJp"));
-                        if (jp.isBlank()) jp = stringValue(exMap.get("example_jp"));
-                        String vi = stringValue(exMap.get("exampleVi"));
-                        if (vi.isBlank()) vi = stringValue(exMap.get("example_vi"));
-                        if (!jp.isBlank()) {
-                            if (exampleText.length() > 0) exampleText.append("\n");
-                            exampleText.append(jp);
-                            if (!vi.isBlank()) exampleText.append(" (").append(vi).append(")");
-                        }
-                    }
-                }
-            }
-
-            // Tên bài học chỉ dùng thay mẫu câu khi bài có đúng một mẫu.
-            boolean hasTitle = single && lesson.title() != null && !lesson.title().isBlank();
-            if (!pattern.isBlank() || hasTitle) {
-                ManagerFlashcardSetCardForm card = new ManagerFlashcardSetCardForm();
-                card.setVocabulary(!pattern.isBlank() ? pattern : lesson.title());
-                card.setReading(usageNote);
-                card.setMeaning(!grammarMeaning.isBlank() ? grammarMeaning
-                        : (single && lesson.description() != null && !lesson.description().isBlank() ? lesson.description() : card.getVocabulary()));
-                if (exampleText.length() > 0) {
-                    card.setExampleSentence(exampleText.toString());
-                }
-                cards.add(card);
-            }
-        }
-
-        if (cards.isEmpty() && lesson.content() != null && !lesson.content().isBlank()) {
-            String content = lesson.content().trim();
-            String vocab = content, meaning = "";
-            if (content.contains("—")) {
-                String[] parts = content.split("—", 2);
-                vocab = parts[0].trim();
-                meaning = parts[1].trim();
-            } else if (content.contains("-")) {
-                String[] parts = content.split("-", 2);
-                vocab = parts[0].trim();
-                meaning = parts[1].trim();
-            }
-            ManagerFlashcardSetCardForm card = new ManagerFlashcardSetCardForm();
-            card.setVocabulary(!vocab.isBlank() ? vocab : lesson.title());
-            card.setMeaning(!meaning.isBlank() ? meaning : lesson.title());
-            cards.add(card);
-        }
     }
 
     /**

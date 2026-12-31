@@ -34,7 +34,7 @@ import java.util.stream.Collectors;
 @Service
 public class LessonService {
 
-    private static final int MAX_TITLE_LENGTH = 150;
+    public static final int MAX_TITLE_LENGTH = 150;
     private static final int MAX_SECTION_LENGTH = 150;
     private static final int MAX_DESCRIPTION_LENGTH = 500;
     private static final int MAX_CONTENT_LENGTH = 50000;
@@ -45,6 +45,30 @@ public class LessonService {
             throw new IllegalArgumentException("Thời lượng phải là số nguyên từ 1 đến 360 phút.");
         }
         return duration;
+    }
+
+    /** Bài học luyện tập được nhận theo tên bắt đầu bằng "Luyện tập" hoặc "Quiz". */
+    public static boolean isPracticeTitle(String title) {
+        String value = title == null ? "" : title.trim().toLowerCase(java.util.Locale.ROOT);
+        return value.startsWith("luyện tập") || value.startsWith("quiz");
+    }
+
+    /** Các bài học thường cùng chương, cùng kỹ năng với bài nguồn (gồm cả chính bài nguồn). */
+    public static java.util.Set<Long> sourceLessonIds(List<LessonRow> lessons, LessonRow source) {
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        ids.add(source.id());
+        for (LessonRow lesson : lessons) {
+            if (!lesson.separate() && Objects.equals(lesson.sectionName(), source.sectionName())
+                    && Objects.equals(lesson.skillValue(), source.skillValue())) ids.add(lesson.id());
+        }
+        return ids;
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Set<Long> sourceLessonIds(long lessonId) {
+        return lessonRepository.findById(lessonId)
+                .map(source -> sourceLessonIds(lessonRepository.findByCourse(source.courseId()), source))
+                .orElse(java.util.Set.of());
     }
 
     private static final String UNASSIGNED_CHAPTER = "Chưa phân chương";
@@ -91,31 +115,11 @@ public class LessonService {
         return lessonRepository.findById(lessonId);
     }
 
-    /** Số flashcard của từng bài học; lỗi truy vấn thì trả về rỗng. */
-    @Transactional(readOnly = true)
-    public Map<Long, Integer> countFlashcards(List<Long> lessonIds) {
-        try {
-            return lessonRepository.countFlashcards(lessonIds);
-        } catch (Exception exception) {
-            return Map.of();
-        }
-    }
-
     /** Flashcard đại diện cho bộ thẻ của từng bài học; lỗi truy vấn thì trả về rỗng. */
     @Transactional(readOnly = true)
     public Map<Long, Integer> findFlashcardSetIds(List<Long> lessonIds) {
         try {
             return lessonRepository.findFlashcardSetIds(lessonIds);
-        } catch (Exception exception) {
-            return Map.of();
-        }
-    }
-
-    /** Số câu hỏi quiz của từng bài học; lỗi truy vấn thì trả về rỗng. */
-    @Transactional(readOnly = true)
-    public Map<Long, Integer> countQuizQuestions(List<Long> lessonIds) {
-        try {
-            return lessonRepository.countQuizQuestions(lessonIds);
         } catch (Exception exception) {
             return Map.of();
         }

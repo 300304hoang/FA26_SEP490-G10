@@ -63,6 +63,12 @@ public final class LessonDtos {
             LessonStatusEnum status,
             String skillValue) {
 
+        /** Bài chỉ gồm flashcard hoặc luyện tập (nhận theo tên), không dùng làm bài nguồn được. */
+        public boolean separate() {
+            String value = title == null ? "" : title.trim().toLowerCase(java.util.Locale.ROOT);
+            return value.startsWith("flashcard") || value.startsWith("luyện tập") || value.startsWith("quiz");
+        }
+
         /**
          * Dòng thông tin phụ dưới tiêu đề: chương · thời lượng · mô tả ngắn.
          */
@@ -135,9 +141,32 @@ public final class LessonDtos {
     }
 
     /**
-     * Một cột kỹ năng trong một chương, chứa các bài học thuộc kỹ năng đó.
+     * Một nhóm kỹ năng trong một chương: các bài học thường và các nhóm con Flashcard / Luyện tập,
+     * chia giống danh sách bài học của học viên.
      */
-    public record SkillColumn(String value, String label, String glyph, List<LessonRow> lessons) { }
+    public record SkillColumn(String value, String label, String glyph, List<LessonRow> lessons,
+                              List<LessonSubgroup> subgroups) {
+
+        /**
+         * Tổng số bài của nhóm, gồm cả nhóm con.
+         */
+        public int count() {
+            return lessons.size() + subgroups.stream().mapToInt(subgroup -> subgroup.lessons().size()).sum();
+        }
+
+        /**
+         * Bài nguồn chọn sẵn khi thêm flashcard / luyện tập cho nhóm; null khi nhóm chưa có bài học thường.
+         */
+        public Long sourceLessonId() {
+            return java.util.stream.Stream.concat(lessons.stream(), subgroups.stream().flatMap(subgroup -> subgroup.lessons().stream()))
+                    .filter(lesson -> !lesson.separate()).map(LessonRow::id).findFirst().orElse(null);
+        }
+    }
+
+    /**
+     * Nhóm con Flashcard hoặc Luyện tập trong một nhóm kỹ năng.
+     */
+    public record LessonSubgroup(String key, String label, String icon, List<LessonRow> lessons) { }
 
     /**
      * Một chương gồm số bài học và các cột kỹ năng.

@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.security.Principal;
@@ -103,34 +104,41 @@ public class ManagerFlashcardController {
         }
     }
 
+    /** fromCourse có giá trị khi mở từ trang quản lý bài học: tạo xong thì quay về bài mới của khóa đó. */
     @PostMapping("/sets")
     public String createFlashcardSet(@Valid @ModelAttribute("flashcardSetForm") ManagerFlashcardSetForm form,
                                      BindingResult bindingResult, Principal principal, HttpSession session,
+                                     @RequestParam(required = false) Long fromCourse,
                                      Model model, RedirectAttributes redirectAttributes) {
+        model.addAttribute("returnCourseId", fromCourse);
         if (bindingResult.hasErrors()) {
-            loadLessons(model);
+            loadLessons(model, form, fromCourse);
             return "pages/manager/flashcard/manager-flashcard-create";
         }
 
         try {
             List<ManagerFlashcard> cards = flashcardService.createFlashcardSet(form, currentUserId(principal, session));
-            redirectAttributes.addFlashAttribute("flashcardSuccess",
-                    "Đã tạo bộ thẻ “" + form.getDeckName().trim() + "” gồm " + cards.size() + " flashcard.");
+            String message = "Đã tạo bộ thẻ “" + form.getDeckName().trim() + "” gồm " + cards.size() + " flashcard.";
+            if (fromCourse != null) {
+                redirectAttributes.addFlashAttribute("lessonSuccess", message);
+                return "redirect:/manager/lessons?courseId=" + fromCourse + "#lesson-" + cards.get(0).getLessonId();
+            }
+            redirectAttributes.addFlashAttribute("flashcardSuccess", message);
             return "redirect:/manager/flashcards";
         } catch (IllegalArgumentException exception) {
             reject(bindingResult, exception, "Thông tin bộ thẻ không hợp lệ.");
-            loadLessons(model);
+            loadLessons(model, form, fromCourse);
             return "pages/manager/flashcard/manager-flashcard-create";
         } catch (IllegalStateException exception) {
             log.error("Could not resolve the manager creating flashcards", exception);
             bindingResult.reject("flashcard.creator", "Không xác định được tài khoản quản lý hiện tại.");
-            loadLessons(model);
+            loadLessons(model, form, fromCourse);
             return "pages/manager/flashcard/manager-flashcard-create";
         } catch (DataAccessException | TransactionException exception) {
             log.error("Could not create flashcard set '{}'", form.getDeckName(), exception);
             bindingResult.reject("flashcard.database",
                     "Không thể lưu bộ thẻ vào database. Chi tiết lỗi đã được ghi vào log ứng dụng.");
-            loadLessons(model);
+            loadLessons(model, form, fromCourse);
             return "pages/manager/flashcard/manager-flashcard-create";
         }
     }
@@ -242,6 +250,15 @@ public class ManagerFlashcardController {
             model.addAttribute("flashcardError",
                     "Không đọc được bảng flashcards trong database. Danh sách không thể hiển thị; xem log ứng dụng để biết lỗi SQL.");
         }
+    }
+
+    /** Mở từ trang quản lý bài học thì chỉ cho chọn các bài nguồn cùng nhóm. */
+    private void loadLessons(Model model, ManagerFlashcardSetForm form, Long fromCourse) {
+        loadLessons(model);
+        if (fromCourse == null || !(model.getAttribute("lessons") instanceof List<?> lessons)) return;
+        java.util.Set<Long> sources = flashcardService.sourceLessonIds(form.getLessonId());
+        List<?> scoped = lessons.stream().filter(item -> item instanceof LessonOption option && sources.contains(option.id())).toList();
+        if (!scoped.isEmpty()) model.addAttribute("lessons", scoped);
     }
 
     private void loadLessons(Model model) {

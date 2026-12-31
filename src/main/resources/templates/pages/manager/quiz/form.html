@@ -5,7 +5,7 @@
             <h2 class="fw-bold" style="color:var(--navy-dark);" th:text="${isEdit ? 'Sửa cấu hình quiz' : 'Tạo quiz'}"></h2>
             <p class="text-muted mb-0">Thông tin được lưu vào bảng quizzes.</p>
         </div>
-        <a class="btn btn-outline-secondary" th:href="@{/manager/quizzes}">Quay lại</a>
+        <a class="btn btn-outline-secondary" th:href="${returnCourseId != null} ? @{/manager/lessons(courseId=${returnCourseId})} : @{/manager/quizzes}">Quay lại</a>
     </div>
     <div class="alert alert-danger" th:if="${quizError}" th:text="${quizError}"></div>
     <div class="alert alert-secondary" role="status" th:if="${contentLocked == true}">
@@ -32,6 +32,7 @@
 
     <form class="kotoba-card p-4" method="post" th:object="${quizForm}"
           th:action="${isEdit ? '/manager/quizzes/' + quizForm.id : '/manager/quizzes'}">
+        <input type="hidden" name="fromCourse" th:if="${returnCourseId != null}" th:value="${returnCourseId}">
         <fieldset class="row g-3" th:disabled="${published == true or contentLocked == true}">
             <div class="col-12">
                 <label class="form-label">Tên quiz <span class="text-danger">*</span></label>
@@ -40,12 +41,14 @@
             </div>
             <div class="col-md-6">
                 <label class="form-label">Bài học <span class="text-danger">*</span></label>
-                <select class="form-select" th:field="*{lessonId}" required>
+                <input type="hidden" name="lessonId" th:if="${ownLesson == true}" th:value="*{lessonId}">
+                <select class="form-select" th:field="*{lessonId}" th:disabled="${ownLesson == true}" required>
                     <option value="">-- Chọn bài học --</option>
                     <optgroup th:each="group : ${lessonGroups}" th:label="${group.key}">
                         <option th:each="lesson : ${group.value}" th:value="${lesson.id}" th:text="${lesson.title}"></option>
                     </optgroup>
                 </select>
+                <div class="form-text" th:text="${ownLesson == true} ? 'Quiz này là một bài luyện tập riêng. Muốn đổi chương, hãy sửa bài ở trang Quản lý bài học.' : 'Quiz được lưu thành một bài “Luyện tập” riêng trong cùng chương; bài học đã chọn giữ nguyên.'"></div>
                 <div class="text-danger small" th:errors="*{lessonId}"></div>
             </div>
             <div class="col-md-6">
@@ -62,7 +65,7 @@
             </div>
         </fieldset>
         <div class="mt-4 d-flex justify-content-end gap-2">
-            <a class="btn btn-outline-secondary" th:href="@{/manager/quizzes}">Huỷ</a>
+            <a class="btn btn-outline-secondary" th:href="${returnCourseId != null} ? @{/manager/lessons(courseId=${returnCourseId})} : @{/manager/quizzes}">Huỷ</a>
             <button th:unless="${published == true or contentLocked == true}" class="btn btn-primary" type="submit">Lưu quiz</button>
         </div>
     </form>

@@ -74,6 +74,12 @@ public class ManagerFlashcardService {
         return flashcardRepository.findById(flashcardId);
     }
 
+    /** Các bài học có thể làm nguồn cho bộ thẻ, cùng nhóm với bài đã chọn. */
+    @Transactional(readOnly = true)
+    public java.util.Set<Long> sourceLessonIds(Long lessonId) {
+        return lessonService == null || lessonId == null ? java.util.Set.of() : lessonService.sourceLessonIds(lessonId);
+    }
+
     @Transactional
     @CacheEvict(value = {"lessons", "courseDetails"}, allEntries = true)
     public List<ManagerFlashcard> createFlashcardSet(ManagerFlashcardSetForm form, long creatorId) {

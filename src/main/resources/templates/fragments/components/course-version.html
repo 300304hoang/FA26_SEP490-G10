@@ -2,7 +2,7 @@
      state: CourseVersionState, courseId: ID khóa học, from: 'course' hoặc 'lessons' (trang quay lại sau thao tác) -->
 <section th:fragment="panel(state, courseId, from)" th:if="${state != null}" class="cs-card cs-version" aria-label="Phiên bản nội dung"
          th:classappend="${state.locked() ? ' is-live' : ' is-draft'}">
-    <link rel="stylesheet" th:href="@{/css/content-studio.css(v='1')}">
+    <link rel="stylesheet" th:href="@{/css/content-studio.css(v='7')}">
     <span class="cs-version-icon" aria-hidden="true"><i class="bi" th:classappend="${state.locked() ? 'bi-lock' : 'bi-pencil'}"></i></span>
     <div class="cs-version-text">
         <h2>

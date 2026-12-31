@@ -18,6 +18,59 @@
     </th:block>
 </th:block>
 
+<!-- Một bài học trong danh sách; cần chapter, column, item và các biến của trang.
+     separate: bài chỉ gồm flashcard hoặc quiz (nhận theo tên), nút sửa mở thẳng flashcard/quiz đó. -->
+<article class="manager-skill-lesson" th:fragment="lessonRow"
+    th:with="kind=${column.value == 'OTHER' ? 'OTHER' : item.skillValue},
+             hasFlashcard=${#lists.contains(lessonTags[item.id], 'FLASHCARD')},
+             hasQuiz=${#lists.contains(lessonTags[item.id], 'PRACTICE')},
+             lowerTitle=${item.title == null ? '' : #strings.toLowerCase(item.title)},
+             separate=${#strings.startsWith(lowerTitle, 'flashcard') or #strings.startsWith(lowerTitle, 'luyện tập') or #strings.startsWith(lowerTitle, 'quiz')}"
+    th:id="|lesson-${item.id}|"
+    th:attr="data-lesson-id=${item.id},
+              data-chapter=${chapter.name},
+              data-column=${column.value},
+              data-order=${lessonPositions[item.id]},
+              data-title=${item.title != null ? item.title : ''},
+              data-skill=${kind},
+              data-free=${item.freePreview ? 'true' : 'false'},
+              data-is-flashcard=${hasFlashcard},
+              data-is-practice=${hasQuiz}"
+    th:draggable="${contentLocked ? 'false' : 'true'}" th:data-locked="${contentLocked}">
+    <span class="manager-lesson-drag-handle" th:unless="${contentLocked}" title="Kéo để đổi thứ tự trong nhóm"><i
+            class="bi bi-grip-vertical" aria-hidden="true"></i></span>
+    <span class="cs-row-icon" aria-hidden="true"><i class="bi"
+            th:classappend="${#strings.startsWith(lowerTitle, 'flashcard') ? 'bi-card-text' : (separate ? 'bi-pencil-square' : 'bi-journal-bookmark-fill')}"></i></span>
+    <div class="cs-row-text">
+        <strong th:text="${item.title}" th:title="${#strings.isEmpty(item.description) ? null : item.description}">Tên bài học</strong>
+        <span class="cs-row-badges">
+            <span class="badge bg-light text-secondary border" th:text="${kinds.get(kind)}">Từ vựng</span>
+            <span class="cs-row-time" th:if="${item.durationMinutes != null}" th:text="|${item.durationMinutes} phút|">20 phút</span>
+        </span>
+    </div>
+    <div class="cs-row-side">
+        <span class="cs-badge is-free" th:if="${item.freePreview}">Học thử</span>
+    </div>
+    <div class="cs-row-actions">
+        <a class="cs-icon js-lesson-detail-btn" th:href="@{/manager/lessons(courseId=${selectedCourseId}, detailId=${item.id})}"
+            th:attr="data-lesson-id=${item.id}, data-course-id=${selectedCourseId}, aria-label=|Xem ${item.title}|" title="Xem chi tiết"><i class="bi bi-eye"></i></a>
+        <th:block th:unless="${contentLocked}">
+            <a class="cs-icon" th:with="cardLesson=${#strings.startsWith(lowerTitle, 'flashcard')}"
+                th:href="${cardLesson and flashcardSetIds[item.id] != null} ? @{/manager/flashcards/sets/{id}/edit(id=${flashcardSetIds[item.id]})} : (${cardLesson} ? @{/manager/lessons/flashcard/new(lessonId=${item.id})} : (${separate and hasQuiz} ? @{/manager/lessons/{id}/quiz/edit(id=${item.id})} : @{/manager/lessons(courseId=${selectedCourseId}, skill=${item.skillValue}, edit=${item.id}, lessonForm=true)}))"
+                th:attr="aria-label=|Sửa ${item.title}|" title="Sửa bài học"><i class="bi bi-pencil"></i></a>
+            <form th:if="${!studiedLessonIds.contains(item.id)}" method="post" th:action="@{/manager/lessons/{id}/delete(id=${item.id})}"
+                th:attr="data-confirm=|“${item.title}” sẽ bị xóa khỏi khóa học.|" data-confirm-title="Xóa bài học?" data-confirm-ok="Xóa bài" data-confirm-tone="danger">
+                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                <input type="hidden" name="skill" th:value="${item.skillValue}">
+                <button type="submit" class="cs-icon is-danger" th:attr="aria-label=|Xóa ${item.title}|" title="Xóa bài học"><i class="bi bi-trash"></i></button>
+            </form>
+            <button th:if="${studiedLessonIds.contains(item.id)}" type="button" class="cs-icon is-danger"
+                data-notice="Bài học này đã có học viên học nên không thể xóa." data-confirm-title="Không thể xóa"
+                th:attr="aria-label=|Xóa ${item.title}|" title="Xóa bài học"><i class="bi bi-trash"></i></button>
+        </th:block>
+    </div>
+</article>
+
 <!-- Pop-up gắn bài thi: type = MIDTERM/FINAL, label = 'giữa kỳ'/'cuối kỳ', exams = đề có thể gắn -->
 <div th:fragment="examModal(modalId, type, label, exams)" class="modal fade cs-modal" th:id="${modalId}" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
