@@ -29,6 +29,27 @@ public interface AssessmentScoringService {
         };
     }
 
+    /** Kỹ năng con của "Kiến thức ngôn ngữ" theo loại câu hỏi/bài học; null nếu không phải kỹ năng con cụ thể. */
+    static String languageSkillName(String category) {
+        String c = category == null ? "" : category.toLowerCase(java.util.Locale.ROOT);
+        if (c.contains("kanji") || c.contains("hán tự") || c.contains("chữ hán")) return "Hán tự";
+        if (c.contains("grammar") || c.contains("ngữ pháp") || c.contains("bunpou")) return "Ngữ pháp";
+        if (c.contains("vocab") || c.contains("từ vựng") || c.contains("goi")) return "Từ vựng";
+        return null;
+    }
+
+    /**
+     * Điểm hiển thị gộp Hán tự, Từ vựng, Ngữ pháp thành "Kiến thức ngôn ngữ", nhưng phần đề xuất cần biết yếu đúng
+     * kỹ năng nào. Thay tên nhóm trong {@code weakNames} bằng các kỹ năng con đang yếu; không có dữ liệu thì giữ nguyên.
+     */
+    static void splitWeakLanguageSkills(java.util.Collection<String> weakNames, Map<String, Double> accuracy) {
+        List<String> weak = accuracy.entrySet().stream()
+                .filter(e -> e.getValue() < WEAK_THRESHOLD).map(Map.Entry::getKey).toList();
+        if (weak.isEmpty()) return;
+        weakNames.remove("Kiến thức ngôn ngữ");
+        weak.stream().filter(name -> !weakNames.contains(name)).forEach(weakNames::add);
+    }
+
     /**
      * Score a collection of questions against learner form inputs with an Exam entity context.
      *

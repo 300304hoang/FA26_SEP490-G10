@@ -94,30 +94,8 @@
         <!-- Active Exam Content (Only when questions exist) -->
         <div th:if="${exam.totalQuestions > 0 and !#lists.isEmpty(exam.questions)}">
             <!-- Skill Group Switcher Tabs -->
-            <div class="card p-2 mb-4 border-0 shadow-sm bg-white" style="border-radius: 12px;">
-                <ul class="nav nav-pills gap-2" id="skillGroupTabs" role="tablist">
-                    <li class="nav-item">
-                        <button class="nav-link active rounded-pill px-4 py-2 fw-semibold" id="tab-all" data-filter="ALL" type="button">
-                            <i class="bi bi-collection me-1"></i> Tất cả (<span th:text="${exam.totalQuestions}">0</span>)
-                        </button>
-                    </li>
-                <li class="nav-item" th:if="${!exam.vocabGrammarQuestions.isEmpty()}">
-                    <button class="nav-link rounded-pill px-4 py-2 fw-semibold" id="tab-vocab" data-filter="VOCAB_GRAMMAR" type="button">
-                        <i class="bi bi-translate me-1"></i> Kiến thức ngôn ngữ (Ngữ pháp • Từ vựng • Chữ Hán) (<span th:text="${exam.vocabGrammarQuestions.size()}">0</span>)
-                    </button>
-                </li>
-                <li class="nav-item" th:if="${!exam.readingQuestions.isEmpty()}">
-                    <button class="nav-link rounded-pill px-4 py-2 fw-semibold" id="tab-reading" data-filter="READING" type="button">
-                        <i class="bi bi-book me-1"></i> Đọc hiểu (<span th:text="${exam.readingQuestions.size()}">0</span>)
-                    </button>
-                </li>
-                <li class="nav-item" th:if="${!exam.listeningQuestions.isEmpty()}">
-                    <button class="nav-link rounded-pill px-4 py-2 fw-semibold" id="tab-listening" data-filter="LISTENING" type="button">
-                        <i class="bi bi-headphones me-1"></i> Nghe hiểu (<span th:text="${exam.listeningQuestions.size()}">0</span>)
-                    </button>
-                </li>
-            </ul>
-        </div>
+            <div class="nav nav-pills gap-2 mb-3" id="skillGroupTabs" aria-label="Phần thi"></div>
+            <script th:src="@{/js/exam-sections.js}" defer></script>
 
         <div class="row g-4">
             <!-- Left Column: Questions List -->
@@ -197,7 +175,7 @@
                         <h5 class="modal-title fw-bold text-dark">
                             <i class="bi bi-question-circle-fill text-primary me-2"></i> Xác nhận nộp bài thi
                         </h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                     </div>
                     <div class="modal-body py-4">
                         <div class="p-3 rounded-3 mb-3" style="background-color: #F8FAFC; border: 1px solid #E2E8F0;">
@@ -209,9 +187,10 @@
                                 <span class="text-muted">Số câu chưa trả lời:</span>
                                 <strong class="text-danger" id="modalUnansweredText">0 câu</strong>
                             </div>
+                            <div id="sectionSummary" class="d-grid gap-1 mt-3"></div>
                         </div>
                         <p class="mb-0 text-secondary small" style="line-height: 1.6;">
-                            Sau khi nộp bài, hệ thống sẽ tiến hành đối chiếu đáp án từ cơ sở dữ liệu và hiển thị chi tiết điểm số cùng lời giải của đề thi.
+                            Sau khi nộp bài, hệ thống sẽ tiến hành đối chiếu đáp án và hiển thị chi tiết điểm số cùng lời giải của đề thi.
                         </p>
                     </div>
                     <div class="modal-footer border-0 pt-0">
@@ -333,7 +312,6 @@
                 document.addEventListener('visibilitychange', () => {
                     if (!document.hidden) tickTimer();
                 });
-                tickTimer();
 
                 // 2. Restore Answers from LocalStorage
                 try {
@@ -417,8 +395,9 @@
                     });
                 });
 
-                // Initial progress update
+                // Restore all saved answers before the first possible timeout submission.
                 updateProgress();
+                tickTimer();
 
                 // 4. Modal Submit Handler with Double-Submit Prevention
                 if (confirmSubmitBtn) {
@@ -435,25 +414,6 @@
                     });
                 }
 
-                // 5. Skill Group Filter Tabs
-                const tabButtons = document.querySelectorAll('#skillGroupTabs button');
-                const questionWrappers = document.querySelectorAll('.question-wrapper');
-
-                tabButtons.forEach(btn => {
-                    btn.addEventListener('click', function () {
-                        tabButtons.forEach(b => b.classList.remove('active'));
-                        this.classList.add('active');
-
-                        const filter = this.getAttribute('data-filter');
-                        questionWrappers.forEach(wrap => {
-                            if (filter === 'ALL' || wrap.getAttribute('data-skill') === filter) {
-                                wrap.style.display = '';
-                            } else {
-                                wrap.style.display = 'none';
-                            }
-                        });
-                    });
-                });
             });
         </script>
         </div>

@@ -231,6 +231,7 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
             }
 
             Map<String, List<Double>> quizScoresBySkill = new LinkedHashMap<>();
+            Map<String, List<Double>> quizScoresByLanguageSkill = new LinkedHashMap<>();
             for (Object[] row : rows) {
                 if (row == null || row.length < 2 || !(row[0] instanceof QuizResult er)) continue;
                 if (er.getPercentage() == null) continue;
@@ -239,6 +240,11 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
                 if (skillKey == null) continue;
                 quizScoresBySkill.computeIfAbsent(skillKey, k -> new ArrayList<>())
                         .add(er.getPercentage().doubleValue());
+                String languageSkill = AssessmentScoringService.languageSkillName(rawSkill);
+                if (languageSkill != null) {
+                    quizScoresByLanguageSkill.computeIfAbsent(languageSkill, k -> new ArrayList<>())
+                            .add(er.getPercentage().doubleValue());
+                }
             }
 
             if (quizScoresBySkill.isEmpty()) {
@@ -250,6 +256,11 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
                 skills = new LinkedHashMap<>();
                 profile.setSkills(skills);
             }
+
+            quizScoresByLanguageSkill.forEach((skill, scores) -> {
+                double quizAvg = scores.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
+                profile.getLanguageSkillAccuracy().merge(skill, quizAvg, (base, quiz) -> 0.4 * base + 0.6 * quiz);
+            });
 
             List<String> summaryParts = new ArrayList<>();
             for (Map.Entry<String, List<Double>> entry : quizScoresBySkill.entrySet()) {
@@ -646,6 +657,7 @@ public class SkillAnalysisServiceImpl implements SkillAnalysisService {
                 .weakSkills(weakList)
                 .mediumSkills(mediumList)
                 .strongSkills(strongList)
+                .languageSkillAccuracy(result.languageSkillAccuracy())
                 .build();
     }
 

@@ -8,6 +8,7 @@ import com.jeps.modules.course.repository.CourseRegistrationRepository;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.course.service.CourseRecommendationService;
 import com.jeps.modules.exam.dto.ExamResultResponse;
+import com.jeps.modules.exam.service.AssessmentScoringService;
 import com.jeps.modules.user.entity.User;
 import com.jeps.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -147,7 +148,7 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
 
         int percentage = (examResult.getPercentage() != null) ? examResult.getPercentage().intValue() : 0;
         boolean isAssessmentOk = percentage >= 60;
-        List<String> weakNames = examResult.weakSkillNames();
+        List<String> weakNames = examResult.detailedWeakSkillNames();
         String weakestSkill = weakNames.isEmpty() ? null : String.join(", ", weakNames);
         String strongestSkill = examResult.getStrongestSkill();
 
@@ -223,6 +224,13 @@ public class CourseRecommendationServiceImpl implements CourseRecommendationServ
             assessedSkills.addAll(examResult.getCanonicalSkills());
         } else if (examResult.getSkillBreakdown() != null) {
             assessedSkills.addAll(examResult.getSkillBreakdown());
+        }
+
+        // Yếu riêng Hán tự/Từ vựng/Ngữ pháp thì gợi ý theo đúng kỹ năng đó thay vì cả nhóm Kiến thức ngôn ngữ.
+        List<ExamResultResponse.SkillScoreDto> languageSkills = examResult.languageSkills();
+        if (languageSkills.stream().anyMatch(s -> s.getPercentage().doubleValue() < WEAK_THRESHOLD)) {
+            assessedSkills.removeIf(s -> "LANGUAGE_KNOWLEDGE".equals(AssessmentScoringService.skillGroup(s.getSkillGroup())));
+            assessedSkills.addAll(languageSkills);
         }
 
         List<ExamResultResponse.SkillScoreDto> weakSkills = assessedSkills.stream()

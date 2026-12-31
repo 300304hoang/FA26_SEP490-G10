@@ -18,6 +18,7 @@ import com.jeps.modules.exam.dto.AiParaphraseDtos;
 import com.jeps.modules.exam.dto.ExamHistoryDto;
 import com.jeps.modules.exam.dto.ExamResultResponse;
 import com.jeps.modules.exam.service.AiQuestionGeneratorClient;
+import com.jeps.modules.exam.service.AssessmentScoringService;
 import com.jeps.modules.exam.service.ExamService;
 import com.jeps.modules.question.entity.Question;
 import com.jeps.modules.question.repository.QuestionRepository;
@@ -298,6 +299,7 @@ public class AiSupplementaryController {
                     }
                 }
             }
+            AssessmentScoringService.splitWeakLanguageSkills(weakSkillSet, placementResult.languageSkillAccuracy());
             int testedIdx = jlptOrder.indexOf(testedLvl);
             if (placementScorePct >= 80.0) {
                 currentLevel = jlptOrder.get(Math.min(jlptOrder.size() - 1, testedIdx + 1));
@@ -329,6 +331,7 @@ public class AiSupplementaryController {
                         if (spct < WEAK_THRESHOLD) weakSkillSet.add(sName);
                     }
                 });
+                AssessmentScoringService.splitWeakLanguageSkills(weakSkillSet, overview.getSkillProfile().getLanguageSkillAccuracy());
             }
             String weakText = weakSkillSet.isEmpty() ? "Tổng hợp" : String.join(", ", weakSkillSet);
             placementSummary = "Nguồn: Dữ liệu học tập & Quiz trong khóa (trình độ " + currentLevel + ") · Kỹ năng cần ưu tiên: " + weakText;

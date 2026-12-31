@@ -522,7 +522,7 @@ public class AiQuestionGeneratorClient {
 
         String curLvl = currentLevel != null ? currentLevel : "N5";
         String tgtLvl = targetLevel != null ? targetLevel : "N3";
-        String weakText = (weakSkills != null && !weakSkills.isEmpty()) ? String.join(", ", weakSkills) : "Từ vựng, Ngữ pháp, Kanji";
+        String weakText = (weakSkills != null && !weakSkills.isEmpty()) ? String.join(", ", weakSkills) : "kiến thức tổng hợp";
         String wrongSnippet = (wrongQuestions != null && !wrongQuestions.isEmpty())
                 ? wrongQuestions.stream().limit(8).collect(Collectors.joining(" | "))
                 : "";
@@ -796,6 +796,9 @@ public class AiQuestionGeneratorClient {
             return tags;
         }
         String lower = text.toLowerCase(Locale.ROOT);
+        if (lower.contains("kiến thức ngôn ngữ")) {
+            tags.addAll(List.of("VOCAB", "GRAMMAR", "KANJI"));
+        }
         if (lower.contains("từ vựng") || lower.contains("vocab") || lower.contains("goi")) {
             tags.add("VOCAB");
         }

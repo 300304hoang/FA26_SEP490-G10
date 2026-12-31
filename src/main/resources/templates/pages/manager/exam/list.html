@@ -60,6 +60,11 @@
 
     <form id="exam-batch" method="post" th:action="@{/manager/exams/bulk-status}" data-exam-change="bulk"
           class="d-flex align-items-center flex-wrap gap-2 mb-3">
+        <input type="hidden" name="search" th:value="${search}">
+        <input type="hidden" name="examType" th:value="${examType}">
+        <input type="hidden" name="jlptLevel" th:value="${jlptLevel}">
+        <input type="hidden" name="filterStatus" th:value="${status}">
+        <input type="hidden" name="page" th:value="${exams.number}">
         <label for="batch-status">Trạng thái các đề đã chọn</label>
         <select class="form-select form-select-sm w-auto" id="batch-status" name="status">
             <option th:each="item : ${options.statuses}" th:value="${item}" th:text="${options.statusLabel(item)}"></option>
@@ -82,6 +87,11 @@
                     <td th:text="${exam.totalQuestions}"></td>
                     <td>
                         <form class="mb-0" method="post" th:action="@{/manager/exams/bulk-status}" data-exam-change="bulk">
+                            <input type="hidden" name="search" th:value="${search}">
+                            <input type="hidden" name="examType" th:value="${examType}">
+                            <input type="hidden" name="jlptLevel" th:value="${jlptLevel}">
+                            <input type="hidden" name="filterStatus" th:value="${status}">
+                            <input type="hidden" name="page" th:value="${exams.number}">
                             <input type="hidden" name="ids" th:value="${exam.examId}">
                             <select class="form-select form-select-sm" name="status" style="min-width: 135px;"
                                     th:attr="aria-label=|Trạng thái đề thi #${exam.examId}|"

@@ -69,6 +69,7 @@ public class AssessmentScoringServiceImpl implements AssessmentScoringService {
                     .id(q.getId())
                     .points(qPoints)
                     .category(q.getCategory())
+                    .skillType(q.getSkillType())
                     .skillGroup(q.getSkillGroup())
                     .skillGroupLabel(q.getSkillGroupLabel())
                     .content(q.getContent())

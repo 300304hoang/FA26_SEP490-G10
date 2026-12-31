@@ -13,6 +13,7 @@ import com.jeps.modules.aisupplementary.repository.LearningRecommendationReposit
 import com.jeps.modules.aisupplementary.service.AiSupplementaryService;
 import com.jeps.modules.exam.dto.ExamResultResponse;
 import com.jeps.modules.exam.service.AiQuestionGeneratorClient;
+import com.jeps.modules.exam.service.AssessmentScoringService;
 import com.jeps.modules.exam.service.ExamService;
 import com.jeps.modules.quiz.repository.QuizResultRepository;
 import com.jeps.modules.user.entity.User;
@@ -155,6 +156,7 @@ public class WeeklyAiSupplementaryService {
             });
             if (overview.getSkillProfile().getWeakSkills() != null) {
                 weakSkills.addAll(overview.getSkillProfile().getWeakSkills());
+                AssessmentScoringService.splitWeakLanguageSkills(weakSkills, overview.getSkillProfile().getLanguageSkillAccuracy());
             }
             if (overview.getSkillProfile().getStrongSkills() != null) {
                 strongSkills.addAll(overview.getSkillProfile().getStrongSkills());
@@ -289,6 +291,7 @@ public class WeeklyAiSupplementaryService {
                     }
                 }
             }
+            AssessmentScoringService.splitWeakLanguageSkills(weakSkills, placementResult.languageSkillAccuracy());
             if (placementResult.getQuestions() != null) {
                 for (var q : placementResult.getQuestions()) {
                     if (q != null && Boolean.FALSE.equals(q.getIsUserCorrect())

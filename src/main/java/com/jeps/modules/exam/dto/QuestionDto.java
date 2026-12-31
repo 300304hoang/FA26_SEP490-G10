@@ -16,6 +16,7 @@ public class QuestionDto {
     private Long id;
     private Integer points;
     private String category;
+    private String skillType;       // KANJI, VOCABULARY, GRAMMAR, READING, LISTENING
     private String section;
     private String skillGroup;      // VOCAB_GRAMMAR, READING, LISTENING
     private String skillGroupLabel; // e.g. "Từ vựng • Ngữ pháp • Kanji", "Đọc hiểu", "Nghe hiểu"

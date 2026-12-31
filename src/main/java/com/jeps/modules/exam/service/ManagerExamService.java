@@ -148,6 +148,7 @@ public class ManagerExamService {
         }
         boolean levelChanged = !form.getJlptLevel().equals(exam.getJlptLevel());
         boolean typeChanged = !form.getExamType().equalsIgnoreCase(exam.getExamType());
+        if (typeChanged || levelChanged || sectionCountsChanged(toForm(exam), form)) requireNotTaken(examId);
         boolean courseExam = isCourseExamType(exam.getExamType());
         if (courseExam && (typeChanged || levelChanged)
                 && (exam.getCourseId() != null || !courseService.linkedCourseIds(examId).isEmpty())) {
@@ -222,6 +223,17 @@ public class ManagerExamService {
         List<Exam> exams = examRepository.findAllById(ids);
         if (exams.size() != ids.size()) {
             throw new IllegalArgumentException("Một số đề thi không tồn tại.");
+        }
+        if (!ExamStatusEnum.isPublished(newStatus)) {
+            for (Exam exam : exams) {
+                if (!ExamStatusEnum.isPublished(exam.getStatus())) continue;
+                long learners = examRepository.countLearnersInProgress(exam.getExamId());
+                if (learners > 0) {
+                    throw new IllegalArgumentException("Đề thi #" + exam.getExamId() + " đang có " + learners
+                            + " học viên làm bài nên không thể chuyển sang " + newStatus
+                            + ". Hãy đợi học viên nộp bài hoặc hết giờ rồi thử lại.");
+                }
+            }
         }
         List<Long> affected = affectedCourses(exams, newStatus);
         if (!affected.isEmpty()) courseService.prepareExamChange(affected, confirmMaintenance);
@@ -376,8 +388,26 @@ public class ManagerExamService {
         addQuestionsToExam(editableContent(examId), form, null);
     }
 
+    public static final String TAKEN_MESSAGE =
+            "Đề đã có học viên thi nên không thể sửa. Muốn thay đổi, hãy tạo đề mới rồi thay đề này.";
+
+    @Transactional(readOnly = true)
+    public boolean isTaken(long examId) {
+        return examRepository.hasBeenTaken(examId);
+    }
+
+    /** Submissions in progress and past results read the exam's current questions, so a taken exam must not change. */
+    private void requireNotTaken(long examId) {
+        if (examRepository.hasBeenTaken(examId)) throw new IllegalArgumentException(TAKEN_MESSAGE);
+    }
+
+    private static boolean sectionCountsChanged(ManagerExamForm stored, ManagerExamForm form) {
+        return SECTIONS.stream().anyMatch(section -> formQuestions(stored, section) != formQuestions(form, section));
+    }
+
     private Exam editableContent(long examId) {
         Exam exam = findById(examId);
+        requireNotTaken(examId);
         if (ExamStatusEnum.isPublished(exam.getStatus())) {
             throw new IllegalArgumentException("Đề thi đang PUBLISHED nên không thể thay đổi câu hỏi. Hãy chuyển đề về DRAFT trước.");
         }
@@ -869,7 +899,8 @@ public class ManagerExamService {
         return String.join(", ", ids.stream().map(id -> "#" + id).toList());
     }
 
-    private static void requireDraft(Exam exam) {
+    private void requireDraft(Exam exam) {
+        requireNotTaken(exam.getExamId());
         if (!ExamStatusEnum.DRAFT.name().equals(exam.getStatus())) {
             throw new IllegalArgumentException("Chỉ tự động chọn câu cho đề thi ở trạng thái DRAFT.");
         }
@@ -1033,6 +1064,7 @@ public class ManagerExamService {
             throw new IllegalArgumentException("Câu hỏi này không nằm trong đề thi.");
         }
         String status = findById(examId).getStatus();
+        requireNotTaken(examId);
         if (ExamStatusEnum.isPublished(status)) {
             throw new IllegalArgumentException("Không thể gỡ câu hỏi khỏi đề thi đang " + status + ". Hãy chuyển đề về DRAFT trước.");
         }

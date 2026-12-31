@@ -56,7 +56,13 @@ public class ManagerExamController {
                        @RequestParam(defaultValue = "0") int page,
                        Model model) {
         if ("ACTIVE".equalsIgnoreCase(status)) status = "PUBLISHED";
-        model.addAttribute("exams", managerExamService.search(search, examType, jlptLevel, status, page));
+        var exams = managerExamService.search(search, examType, jlptLevel, status, page);
+        // Đổi trạng thái có thể làm mất trang cuối của danh sách đang lọc.
+        int lastPage = Math.max(0, exams.getTotalPages() - 1);
+        if (exams.getNumber() > lastPage) {
+            exams = managerExamService.search(search, examType, jlptLevel, status, lastPage);
+        }
+        model.addAttribute("exams", exams);
         model.addAttribute("pageUrl", PageLinks.of("/manager/exams", "search", search, "examType", examType,
                 "jlptLevel", jlptLevel, "status", status));
         model.addAttribute("search", search);
@@ -137,6 +143,11 @@ public class ManagerExamController {
     public String bulkUpdateStatus(@RequestParam List<Long> ids,
                                    @RequestParam(defaultValue = "false") boolean confirmMaintenance,
                                    @RequestParam String status,
+                                   @RequestParam(defaultValue = "") String search,
+                                   @RequestParam(defaultValue = "") String examType,
+                                   @RequestParam(defaultValue = "") String jlptLevel,
+                                   @RequestParam(defaultValue = "") String filterStatus,
+                                   @RequestParam(defaultValue = "0") int page,
                                    RedirectAttributes redirectAttributes) {
         try {
             int count = managerExamService.bulkUpdateStatus(ids, status, confirmMaintenance);
@@ -144,6 +155,11 @@ public class ManagerExamController {
         } catch (IllegalArgumentException exception) {
             redirectAttributes.addFlashAttribute("examError", exception.getMessage());
         }
+        if (!search.isBlank()) redirectAttributes.addAttribute("search", search);
+        if (!examType.isBlank()) redirectAttributes.addAttribute("examType", examType);
+        if (!jlptLevel.isBlank()) redirectAttributes.addAttribute("jlptLevel", jlptLevel);
+        if (!filterStatus.isBlank()) redirectAttributes.addAttribute("status", filterStatus);
+        if (page > 0) redirectAttributes.addAttribute("page", page);
         return "redirect:/manager/exams";
     }
 
@@ -158,7 +174,9 @@ public class ManagerExamController {
         try {
             var exam = managerExamService.findById(examId);
             model.addAttribute("exam", exam);
-            model.addAttribute("examLocked", ExamStatusEnum.isPublished(exam.getStatus()));
+            boolean examTaken = managerExamService.isTaken(examId);
+            model.addAttribute("examTaken", examTaken);
+            model.addAttribute("examLocked", examTaken || ExamStatusEnum.isPublished(exam.getStatus()));
             var examQuestions = managerExamService.getExamQuestions(examId);
             var availableQuestions = managerExamService.findAvailableQuestions(examId, exam.getJlptLevel(), skillType, page);
             model.addAttribute("examQuestions", examQuestions);

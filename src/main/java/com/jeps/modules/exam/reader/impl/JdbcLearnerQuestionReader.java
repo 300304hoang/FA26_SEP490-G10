@@ -55,7 +55,7 @@ public class JdbcLearnerQuestionReader implements LearnerQuestionReader {
         if (examId == null) return new ArrayList<>();
 
         String sqlWithJunction = """
-            SELECT q.id AS q_id, q.category, q.content,
+            SELECT q.id AS q_id, q.category, q.skill_type, q.content,
                    COALESCE(NULLIF(TRIM(q.audio_url), ''), p.audio_url) AS audio_url,
                    p.content AS passage_content,
                    eq.points, q.explanation, eq.order_index, eq.section,
@@ -68,7 +68,7 @@ public class JdbcLearnerQuestionReader implements LearnerQuestionReader {
             """;
 
         String fallbackSql = """
-            SELECT q.id AS q_id, q.category, q.content,
+            SELECT q.id AS q_id, q.category, q.skill_type, q.content,
                    COALESCE(NULLIF(TRIM(q.audio_url), ''), p.audio_url) AS audio_url,
                    p.content AS passage_content,
                    q.points, q.explanation, q.order_index, NULL AS section,
@@ -128,6 +128,7 @@ public class JdbcLearnerQuestionReader implements LearnerQuestionReader {
                                 .id(id)
                                 .points(rs.getObject("points") != null ? rs.getInt("points") : 2)
                                 .category(cat)
+                                .skillType(rs.getString("skill_type"))
                                 .section(sec)
                                 .skillGroup(skillGroup)
                                 .skillGroupLabel(resolveSkillGroupLabel(skillGroup))

@@ -31,6 +31,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockMultipartFile;
@@ -123,6 +124,17 @@ class ManagerExamControllerTest {
     }
 
     @Test
+    void returnsLastRemainingPageWhenStatusChangeEmptiesFilteredPage() throws Exception {
+        var missing = new PageImpl<Exam>(List.of(), PageRequest.of(1, 10), 1);
+        var remaining = new PageImpl<>(List.of(exam), PageRequest.of(0, 10), 1);
+        when(service.search("N5", "JLPT_MOCK", "N5", "DRAFT", 1)).thenReturn(missing);
+        when(service.search("N5", "JLPT_MOCK", "N5", "DRAFT", 0)).thenReturn(remaining);
+        mvc.perform(get("/manager/exams").param("search", "N5").param("examType", "JLPT_MOCK")
+                        .param("jlptLevel", "N5").param("status", "DRAFT").param("page", "1"))
+                .andExpect(model().attribute("exams", remaining));
+    }
+
+    @Test
     @DisplayName("UTC_MEC_002 create page")
     void UTC_MEC_002() throws Exception {
         ManagerExamForm form = new ManagerExamForm();
@@ -200,6 +212,14 @@ class ManagerExamControllerTest {
         mvc.perform(post("/manager/exams/bulk-status").param("ids", "1,2").param("status", "ARCHIVED"))
                 .andExpect(redirectedUrl("/manager/exams"))
                 .andExpect(flash().attribute("examSuccess", "Đã cập nhật trạng thái 2 đề thi sang ARCHIVED."));
+    }
+
+    @Test
+    void bulkStatusKeepsEncodedFiltersAndPage() throws Exception {
+        mvc.perform(post("/manager/exams/bulk-status").param("ids", "1").param("status", "ARCHIVED")
+                        .param("search", "N5 & A+B").param("examType", "JLPT_MOCK")
+                        .param("jlptLevel", "N5").param("filterStatus", "DRAFT").param("page", "2"))
+                .andExpect(redirectedUrl("/manager/exams?search=N5+%26+A%2BB&examType=JLPT_MOCK&jlptLevel=N5&status=DRAFT&page=2"));
     }
 
     @Test
@@ -514,5 +534,31 @@ class ManagerExamControllerTest {
     void UTC_MEC_034() throws Exception {
         mvc.perform(get("/manager/exams/999/preview")).andExpect(status().isNotFound());
         verify(questions, never()).findAllById(any());
+    }
+
+    @Test
+    void takenDraftExamPageHidesEveryEditAndExplainsWhy() throws Exception {
+        exam.setStatus("DRAFT");
+        when(service.isTaken(1L)).thenReturn(true);
+        when(service.sectionProgress(exam)).thenReturn(List.of(
+                new com.jeps.modules.exam.dto.SectionProgress("LANGUAGE", "Ngôn ngữ", 1, 1)));
+        when(service.getExamQuestions(1L)).thenReturn(List.of(new ExamQuestionRow(10L, "Câu mẫu", "MULTI_CHOICE",
+                "N5", "GRAMMAR", "LANGUAGE", 1, "[]", "A", null)));
+        var result = mvc.perform(get(QUESTIONS)).andReturn();
+        var resolver = new org.thymeleaf.templateresolver.ClassLoaderTemplateResolver();
+        resolver.setPrefix("templates/");
+        resolver.setSuffix(".html");
+        resolver.setCharacterEncoding("UTF-8");
+        var engine = new org.thymeleaf.spring6.SpringTemplateEngine();
+        engine.setTemplateResolver(resolver);
+        var exchange = org.thymeleaf.web.servlet.JakartaServletWebApplication
+                .buildApplication(result.getRequest().getServletContext())
+                .buildExchange(result.getRequest(), result.getResponse());
+        var context = new org.thymeleaf.context.WebContext(exchange);
+        context.setVariables(result.getModelAndView().getModel());
+        assertThat(engine.process("pages/manager/exam/questions", java.util.Set.of("#mainContent"), context))
+                .contains(ManagerExamService.TAKEN_MESSAGE, "id=\"batchParaphraseForm\"")
+                .doesNotContain("Đề thi đang PUBLISHED", "id=\"examImportFile\"", "Gỡ khỏi đề", "id=\"reorderForm\"",
+                        "/questions/generate", "Thay thế trực tiếp trong đề này", "/questions/ai-paraphrase\"");
     }
 }

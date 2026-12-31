@@ -115,6 +115,32 @@ class CourseExamSkillAnalysisTest {
     }
 
     @Test
+    void weeklyQuizKeepsDisplayGroupedButSplitsLanguageSkillsForRecommendation() {
+        var quizzes = mock(com.jeps.modules.quiz.repository.QuizResultRepository.class);
+        var quiz = new com.jeps.modules.quiz.entity.QuizResult();
+        quiz.setPercentage(BigDecimal.ZERO);
+        when(quizzes.findWeeklyQuizResultsWithSkill(eq(7L), any(), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{quiz, "KANJI"}));
+        var exam = result("N3");
+        exam.setQuestions(List.of(question("KANJI"), question("GRAMMAR"), question("VOCABULARY")));
+        when(exams.getLearnerExamHistory(7L)).thenReturn(List.of(entry(1, "PLACEMENT_TEST", "N3")));
+        when(exams.getHistoricalResult(1L, 7L)).thenReturn(exam);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "exerciseResultRepository", quizzes);
+        var profile = service.analyzeAndRecalibrateSkills(7L, 9L, "N3", null);
+
+        assertThat(profile.getWeakSkills()).containsExactly("Kiến thức ngôn ngữ");
+        assertThat(profile.getSkills().keySet()).containsExactly("LANGUAGE_KNOWLEDGE", "READING", "LISTENING");
+        var weak = new java.util.ArrayList<>(profile.getWeakSkills());
+        com.jeps.modules.exam.service.AssessmentScoringService.splitWeakLanguageSkills(weak, profile.getLanguageSkillAccuracy());
+        assertThat(weak).containsExactly("Hán tự");
+    }
+
+    private static com.jeps.modules.exam.dto.QuestionDto question(String category) {
+        return com.jeps.modules.exam.dto.QuestionDto.builder()
+                .category(category).skillGroup("VOCAB_GRAMMAR").isUserCorrect(true).build();
+    }
+
+    @Test
     void unassessedProfileStillDisplaysThreeGroups() {
         var profile = service.analyzeLearnerSkills(7L, null);
         assertThat(profile.getSkills().keySet()).containsExactly("LANGUAGE_KNOWLEDGE", "READING", "LISTENING");
@@ -164,5 +190,40 @@ class CourseExamSkillAnalysisTest {
         assertThat(profile.getSkills()).hasSize(3);
         assertThat(profile.getSkill("LANGUAGE_KNOWLEDGE").getAccuracyPercentage()).isEqualByComparingTo("60");
         assertThat(profile.getProficiencyForSkill("VOCABULARY").name()).isEqualTo("MEDIUM");
+    }
+
+    @Test
+    void resultPageSplitsLanguageKnowledgeAndNamesTheWeakPart() {
+        // Câu Hán tự thường lưu skill_type VOCABULARY; câu tạo từ trang quản lý không có category.
+        var questions = new java.util.ArrayList<com.jeps.modules.exam.dto.QuestionDto>();
+        for (int i = 0; i < 2; i++) {
+            questions.add(languageQuestion("Chữ Hán (Kanji)", "VOCABULARY", false));
+            questions.add(languageQuestion(null, "VOCABULARY", true));
+            questions.add(languageQuestion(null, "GRAMMAR", true));
+        }
+        var result = result("N3");
+        result.setExamType("PLACEMENT_TEST");
+        result.setQuestions(questions);
+        result.setCanonicalSkills(new AssessmentScoringServiceImpl().calculateSkillBreakdown(questions, true));
+        assertThat(result.detailedWeakSkillNames()).containsExactly("Hán tự");
+
+        var resolver = new org.thymeleaf.templateresolver.ClassLoaderTemplateResolver();
+        resolver.setPrefix("templates/pages/");
+        resolver.setSuffix(".html");
+        resolver.setCharacterEncoding("UTF-8");
+        var engine = new org.thymeleaf.spring6.SpringTemplateEngine();
+        engine.setTemplateResolver(resolver);
+        var context = new org.thymeleaf.context.Context();
+        context.setVariable("result", result);
+        context.setVariable("isCourseExam", false);
+        String html = engine.process("exam/result", java.util.Set.of("#examSkillAnalysis"), context).replaceAll("\\s+", " ");
+        assertThat(html).contains("4/6 câu đúng (66.7%)", "text-danger fw-semibold\"> <span>Hán tự</span> <span>0/2 câu đúng (0.0%)",
+                "text-muted\"> <span>Từ vựng</span> <span>2/2 câu đúng (100.0%)", "<span>Ngữ pháp</span> <span>2/2 câu đúng (100.0%)",
+                "text-dark small\">Hán tự</div>").doesNotContain("Không có", "gồm Hán tự");
+    }
+
+    private static com.jeps.modules.exam.dto.QuestionDto languageQuestion(String category, String skillType, boolean correct) {
+        return com.jeps.modules.exam.dto.QuestionDto.builder().category(category).skillType(skillType)
+                .skillGroup("VOCAB_GRAMMAR").isUserCorrect(correct).build();
     }
 }

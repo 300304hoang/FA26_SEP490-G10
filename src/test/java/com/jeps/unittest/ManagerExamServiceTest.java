@@ -1044,4 +1044,43 @@ class ManagerExamServiceTest {
         examById.get(7L).setExamType("FINAL");
         fails(() -> service.update(7L, defaults("MIDTERM", "N5", "DRAFT")), ManagerExamService.lockedEditMessage(status));
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DRAFT", "PUBLISHED"})
+    void takenExamRejectsEveryContentChange(String status) {
+        examById.get(7L).setStatus(status);
+        when(exams.hasBeenTaken(7L)).thenReturn(true);
+        when(links.existsById(any())).thenReturn(true);
+        fails(() -> service.addQuestionsToExam(7L, add(null, 1L)), ManagerExamService.TAKEN_MESSAGE);
+        fails(() -> service.removeQuestionFromExam(7L, 1L), ManagerExamService.TAKEN_MESSAGE);
+        fails(() -> service.reorderSection(7L, "LANGUAGE", List.of(1L)), ManagerExamService.TAKEN_MESSAGE);
+        fails(() -> service.importQuestions(7L, new MockMultipartFile("file", new byte[0])), ManagerExamService.TAKEN_MESSAGE);
+        fails(() -> service.previewQuestions(7L), ManagerExamService.TAKEN_MESSAGE);
+        verify(links, never()).deleteById(any());
+        assertThat(saveAllCalls).isEmpty();
+    }
+
+    @Test
+    void takenDraftExamKeepsStructureButAllowsRenaming() {
+        when(exams.hasBeenTaken(7L)).thenReturn(true);
+        fails(() -> service.update(7L, form("JLPT_MOCK", "N5", "DRAFT", 37, 5, 24)), ManagerExamService.TAKEN_MESSAGE);
+        fails(() -> service.update(7L, defaults("PLACEMENT_TEST", "N5", "DRAFT")), ManagerExamService.TAKEN_MESSAGE);
+        verify(exams, never()).save(any());
+        assertThat(service.update(7L, form("JLPT_MOCK", "N5", "DRAFT", 38, 5, 24)).getExamTitle()).isEqualTo("Đề thi thử");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PUBLISHED,DRAFT", "PUBLISHED,ARCHIVED", "ACTIVE,DRAFT"})
+    void examBeingTakenCannotLeavePublished(String from, String to) {
+        examById.get(7L).setStatus(from);
+        examById.put(8L, exam(8, from, "N5", 38, 5, 24));
+        when(exams.countLearnersInProgress(8L)).thenReturn(2L);
+        fails(() -> service.bulkUpdateStatus(List.of(7L, 8L), to, true), "Đề thi #8 đang có 2 học viên làm bài nên không thể chuyển sang "
+                + to + ". Hãy đợi học viên nộp bài hoặc hết giờ rồi thử lại.");
+        assertThat(examById.get(7L).getStatus()).isEqualTo(from);
+        verify(exams, never()).saveAll(any());
+
+        when(exams.countLearnersInProgress(8L)).thenReturn(0L);
+        assertThat(service.bulkUpdateStatus(List.of(7L, 8L), to, true)).isEqualTo(2);
+    }
 }

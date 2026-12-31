@@ -144,9 +144,17 @@
                                  th:aria-label="${skill.skillName}" th:aria-valuenow="${skill.percentage}"
                                  aria-valuemin="0" aria-valuemax="100"></div>
                         </div>
+                        <div class="ps-3 mt-2" th:if="${skill.skillGroup == 'LANGUAGE_KNOWLEDGE'}">
+                            <div class="d-flex flex-wrap justify-content-between gap-1 mb-1 small"
+                                 th:each="part : ${result.languageSkills()}"
+                                 th:classappend="${part.percentage < 50} ? 'text-danger fw-semibold' : 'text-muted'">
+                                <span th:text="${part.skillName}"></span>
+                                <span th:text="|${part.correctCount}/${part.totalQuestions} câu đúng (${part.percentage}%)|"></span>
+                            </div>
+                        </div>
                     </div>
                     <p class="small text-muted" th:if="${#lists.isEmpty(result.canonicalSkills)}">Chưa có dữ liệu chi tiết theo nhóm kỹ năng.</p>
-                    <p class="small text-muted">Kiến thức ngôn ngữ gồm Hán tự, Từ vựng và Ngữ pháp.</p>
+                    <p class="small text-muted" th:if="${#lists.isEmpty(result.languageSkills())}">Kiến thức ngôn ngữ gồm Hán tự, Từ vựng và Ngữ pháp.</p>
                     <details th:if="${result.examType == 'JLPT_MOCK' and !#lists.isEmpty(result.skillBreakdown)}"
                              class="small mb-3" th:open="${result.passed == false}">
                         <summary class="text-muted mb-1">Điểm quy đổi theo phần thi JLPT</summary>
@@ -171,7 +179,7 @@
                                 <span class="badge bg-warning-subtle text-warning-emphasis px-3 py-1.5 rounded-pill fw-semibold">
                                     <i class="bi bi-exclamation-triangle-fill me-1 text-warning"></i> Cần cải thiện
                                 </span>
-                                <div class="fw-bold mt-1 text-dark small" th:text="${result.weakestSkill != null ? result.weakestSkill : 'Không có'}"></div>
+                                <div class="fw-bold mt-1 text-dark small" th:with="weak=${result.detailedWeakSkillNames()}" th:text="${#lists.isEmpty(weak) ? 'Không có' : #strings.listJoin(weak, ', ')}"></div>
                             </div>
                         </div>
                     </div>
@@ -295,8 +303,10 @@
 
             <!-- Question Review Items (Exact Image 3 Layout) -->
             <div th:if="${result.questions != null and !#lists.isEmpty(result.questions)}" class="d-flex flex-column gap-4">
+                <div class="nav nav-pills gap-2" id="skillGroupTabs" aria-label="Phần thi"></div>
+                <script th:src="@{/js/exam-sections.js}" defer></script>
                 <div th:each="q, stat : ${result.questions}" 
-                     class="card p-4 border rounded-4 shadow-none question-review-box"
+                     class="card p-4 border rounded-4 shadow-none question-review-box" th:data-skill="${q.skillGroup}"
                      th:style="${q.userAnswerId == null ? 'border-color: #FCA5A5 !important; background-color: #FFF5F5;' : 'border-color: #E2E8F0 !important; background-color: #FFFFFF;'}">
                     
                     <!-- Question Top Header: Number, Points, Skill Category, Answer Status -->

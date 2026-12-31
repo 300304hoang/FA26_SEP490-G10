@@ -20,7 +20,8 @@
     </div>
     <div class="alert alert-success" th:if="${examSuccess}" th:text="${examSuccess}"></div>
 
-    <p class="alert alert-info" th:if="${examLocked}">Đề thi đang PUBLISHED. Hãy chuyển đề về DRAFT để sửa câu hỏi.</p>
+    <p class="alert alert-info" th:if="${examLocked and !examTaken}">Đề thi đang PUBLISHED. Hãy chuyển đề về DRAFT để sửa câu hỏi.</p>
+    <p class="alert alert-warning" th:if="${examTaken}" th:text="${T(com.jeps.modules.exam.service.ManagerExamService).TAKEN_MESSAGE}"></p>
 
     <!-- Tiến độ theo phần -->
     <div class="row g-3 mb-4">
@@ -90,7 +91,7 @@
                     </td>
                     <td><span class="badge bg-primary" th:text="${row.questionType}"></span></td>
                     <td class="pe-4 text-nowrap">
-                        <form th:if="${exam.status == 'DRAFT' and row.questionType != 'PASSAGE'}"
+                        <form th:if="${exam.status == 'DRAFT' and !examLocked and row.questionType != 'PASSAGE'}"
                               method="post" th:action="@{/manager/exams/{id}/questions/ai-paraphrase(id=${exam.examId})}"
                               style="display:inline;" class="me-1">
                             <input type="hidden" name="sourceQuestionId" th:value="${row.questionId}">
@@ -135,7 +136,7 @@
                 <label class="form-label small fw-semibold mb-1">Chế độ xử lý</label>
                 <select class="form-select" name="cloneToNewExam" id="cloneModeSelect">
                     <option value="true" selected>Tạo đề thi mới (Chống lộ đề)</option>
-                    <option value="false" th:if="${exam.status == 'DRAFT'}">Thay thế trực tiếp trong đề này</option>
+                    <option value="false" th:if="${exam.status == 'DRAFT' and !examLocked}">Thay thế trực tiếp trong đề này</option>
                 </select>
             </div>
             <div class="col-md-5" id="newExamTitleGroup">
@@ -153,7 +154,7 @@
     </div>
 
     <!-- Tự động chọn câu từ ngân hàng -->
-    <div class="kotoba-card p-4 mb-4" th:if="${exam.status == 'DRAFT'}">
+    <div class="kotoba-card p-4 mb-4" th:if="${exam.status == 'DRAFT' and !examLocked}">
         <h5 class="fw-bold mb-3" style="color:var(--navy-dark);">Tự động chọn câu theo cấu hình đề</h5>
         <form class="row g-2 align-items-center" method="post"
               th:action="@{/manager/exams/{id}/questions/generate(id=${exam.examId})}">
@@ -165,7 +166,7 @@
     </div>
 
     <!-- Sinh biến thể câu hỏi bằng AI -->
-    <div class="kotoba-card p-4 mb-4" th:if="${exam.status == 'DRAFT'}">
+    <div class="kotoba-card p-4 mb-4" th:if="${exam.status == 'DRAFT' and !examLocked}">
         <h5 class="fw-bold mb-2" style="color:var(--navy-dark);">
             <i class="bi bi-cpu me-1 text-primary"></i>Sinh biến thể câu hỏi bằng AI (Gemini API)
         </h5>
@@ -214,7 +215,7 @@
             <div class="col-md-3"><button class="btn btn-success w-100" type="submit"><i class="bi bi-upload me-1"></i>Import vào đề</button></div>
             <div class="col-md-3"><a class="btn btn-outline-secondary w-100" th:href="@{/manager/exams/import/template}"><i class="bi bi-download me-1"></i>Tải file mẫu</a></div>
         </form>
-        <small class="text-muted d-block mt-2">Để import cả audio trong một lần, chọn file ZIP chứa questions.xlsx và thư mục audio/ có các file nghe. Cột audio_url của PASSAGE và câu hỏi con ghi đúng tên file nghe, ví dụ listening-01.mp3. Hệ thống lưu audio vào database. Nếu Excel đã có đường dẫn audio dùng được, bạn vẫn có thể import file .xlsx như trước.</small>
+        <small class="text-muted d-block mt-2">Để import cả audio trong một lần, chọn file ZIP chứa questions.xlsx và thư mục audio/ có các file nghe. Cột audio_url của PASSAGE và câu hỏi con ghi đúng tên file nghe, ví dụ listening-01.mp3. Nếu Excel đã có đường dẫn audio dùng được, bạn vẫn có thể import file .xlsx như trước.</small>
     </div>
 
     <!-- Thêm câu hỏi từ ngân hàng -->

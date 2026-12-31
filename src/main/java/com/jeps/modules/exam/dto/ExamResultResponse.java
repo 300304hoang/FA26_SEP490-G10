@@ -1,5 +1,6 @@
 package com.jeps.modules.exam.dto;
 
+import com.jeps.modules.exam.service.AssessmentScoringService;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -7,7 +8,9 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Data
 @Builder
@@ -36,6 +39,42 @@ public class ExamResultResponse {
         if (weakestSkill == null) return List.of();
         return java.util.Arrays.stream(weakestSkill.split(","))
                 .map(String::trim).filter(name -> !name.isEmpty()).distinct().toList();
+    }
+
+    /** Số câu đúng của riêng Hán tự, Từ vựng, Ngữ pháp trong nhóm Kiến thức ngôn ngữ; bỏ kỹ năng không có câu nào. */
+    public List<SkillScoreDto> languageSkills() {
+        Map<String, int[]> stats = new LinkedHashMap<>(); // [0]: số câu đúng, [1]: tổng số câu
+        for (String skill : List.of("Hán tự", "Từ vựng", "Ngữ pháp")) stats.put(skill, new int[2]);
+        for (QuestionDto q : questions == null ? List.<QuestionDto>of() : questions) {
+            if (q == null || "READING".equals(q.getSkillGroup()) || "LISTENING".equals(q.getSkillGroup())) continue;
+            // Câu Hán tự có thể lưu skill_type VOCABULARY nên xét category trước; câu tạo từ trang quản lý không có category.
+            String skill = AssessmentScoringService.languageSkillName(q.getCategory());
+            if (skill == null) skill = AssessmentScoringService.languageSkillName(q.getSkillType());
+            if (skill == null) continue;
+            int[] s = stats.get(skill);
+            if (Boolean.TRUE.equals(q.getIsUserCorrect())) s[0]++;
+            s[1]++;
+        }
+        List<SkillScoreDto> skills = new ArrayList<>();
+        stats.forEach((skill, s) -> {
+            if (s[1] > 0) skills.add(SkillScoreDto.builder().skillName(skill).correctCount(s[0]).totalQuestions(s[1])
+                    .percentage(BigDecimal.valueOf(s[0] * 100.0 / s[1]).setScale(1, java.math.RoundingMode.HALF_UP)).build());
+        });
+        return skills;
+    }
+
+    /** Tỷ lệ % đúng của riêng Hán tự, Từ vựng, Ngữ pháp, dùng cho phần đề xuất. */
+    public Map<String, Double> languageSkillAccuracy() {
+        Map<String, Double> accuracy = new LinkedHashMap<>();
+        languageSkills().forEach(s -> accuracy.put(s.getSkillName(), s.getCorrectCount() * 100.0 / s.getTotalQuestions()));
+        return accuracy;
+    }
+
+    /** Kỹ năng cần cải thiện, tách theo đúng cách phần đề xuất khóa học đang dùng. */
+    public List<String> detailedWeakSkillNames() {
+        List<String> names = new ArrayList<>(weakSkillNames());
+        AssessmentScoringService.splitWeakLanguageSkills(names, languageSkillAccuracy());
+        return names;
     }
 
     private String aiFeedback;

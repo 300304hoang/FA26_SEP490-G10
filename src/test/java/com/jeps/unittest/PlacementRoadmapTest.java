@@ -4,12 +4,16 @@ import com.jeps.modules.aisupplementary.controller.AiSupplementaryController;
 import com.jeps.modules.aisupplementary.service.AiSupplementaryService;
 import com.jeps.modules.course.repository.CourseRepository;
 import com.jeps.modules.exam.dto.ExamHistoryDto;
+import com.jeps.modules.exam.dto.QuestionDto;
 import com.jeps.modules.exam.service.AiQuestionGeneratorClient;
+import com.jeps.modules.exam.service.impl.AssessmentScoringServiceImpl;
 import com.jeps.unittest.support.Fx;
 import com.jeps.modules.exam.dto.ExamResultResponse;
 import com.jeps.unittest.support.LearnerCourseBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -59,6 +63,65 @@ class PlacementRoadmapTest extends LearnerCourseBase {
                         && stages.get(1).get("courseId").equals(10L)
                         && stages.get(1).get("lesson_titles").equals(List.of(
                                 Map.of("id", 12L, "title", l12.getTitle()), Map.of("id", 13L, "title", l13.getTitle())))));
+    }
+
+    /** 4 câu mỗi loại; loại nằm trong {@code wrong} thì sai hết, còn lại đúng hết. */
+    private Map<String, Object> roadmapWhenWrong(String... wrong) {
+        var courses = mock(CourseRepository.class);
+        ReflectionTestUtils.setField(roadmap, "courseRepository", courses);
+        ReflectionTestUtils.setField(roadmap, "aiQuestionGeneratorClient", new AiQuestionGeneratorClient("http://127.0.0.1:59999"));
+        var catalog = new java.util.ArrayList<com.jeps.modules.course.entity.Course>();
+        String[] titles = {"Khóa trọn bộ", "Khóa Hán tự", "Khóa Từ vựng", "Khóa Ngữ pháp", "Khóa Đọc hiểu", "Khóa Nghe hiểu"};
+        for (int i = 0; i < titles.length; i++) {
+            var c = Fx.course(100 + i, "N5", "N5", "PUBLISHED");
+            c.setTitle(titles[i] + " N5");
+            c.setShortDescription(null);
+            c.setCoveredSkills(i == 0 ? "Từ vựng, Ngữ pháp, Hán tự, Đọc hiểu, Nghe hiểu" : titles[i].substring(5));
+            catalog.add(c);
+        }
+        when(courses.findAll()).thenReturn(catalog);
+
+        var questions = new java.util.ArrayList<QuestionDto>();
+        for (String category : List.of("KANJI", "VOCABULARY", "GRAMMAR", "READING", "LISTENING")) {
+            String group = List.of("READING", "LISTENING").contains(category) ? category : "VOCAB_GRAMMAR";
+            for (int i = 0; i < 4; i++) {
+                questions.add(QuestionDto.builder().category(category).skillGroup(group)
+                        .isUserCorrect(!List.of(wrong).contains(category)).build());
+            }
+        }
+        var skills = new AssessmentScoringServiceImpl().calculateSkillBreakdown(questions, true);
+        when(examService.getLearnerExamHistory(10L)).thenReturn(List.of(entry(2L, "PLACEMENT_TEST")));
+        when(examService.getHistoricalResult(2L, 10L)).thenReturn(ExamResultResponse.builder().resultId(2L)
+                .examType("PLACEMENT_TEST").jlptLevel("N5").percentage(new BigDecimal("50"))
+                .questions(questions).canonicalSkills(skills).build());
+        return roadmap.generateAiRoadmap(auth, null, Map.of("targetLevel", "N5"));
+    }
+
+    private static Object firstCourse(Map<String, Object> payload) {
+        return ((Map<?, ?>) ((List<?>) payload.get("stages")).get(0)).get("title");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"KANJI,Hán tự", "VOCABULARY,Từ vựng", "GRAMMAR,Ngữ pháp", "READING,Đọc hiểu", "LISTENING,Nghe hiểu"})
+    void singleWeakSkillPutsItsOwnCourseFirst(String category, String skill) {
+        var payload = roadmapWhenWrong(category);
+        assertThat(payload.get("weakSkills")).isEqualTo(List.of(skill));
+        assertThat(firstCourse(payload)).isEqualTo("Khóa " + skill + " N5");
+    }
+
+    @Test
+    void wholeLanguageGroupWeakListsEachSkillAndPrefersFullCourse() {
+        var payload = roadmapWhenWrong("KANJI", "VOCABULARY", "GRAMMAR");
+        assertThat(payload.get("weakSkills")).isEqualTo(List.of("Hán tự", "Từ vựng", "Ngữ pháp"));
+        assertThat(firstCourse(payload)).isEqualTo("Khóa trọn bộ N5");
+    }
+
+    @Test
+    void noWeakSkillIsNotReportedAsWeakLanguage() {
+        var payload = roadmapWhenWrong();
+        assertThat(payload.get("weakSkills")).isEqualTo(List.of());
+        assertThat(firstCourse(payload)).isEqualTo("Khóa trọn bộ N5");
+        assertThat((String) payload.get("roadmapSummary")).doesNotContain("Kanji");
     }
 
     private ExamHistoryDto entry(long id, String type) {

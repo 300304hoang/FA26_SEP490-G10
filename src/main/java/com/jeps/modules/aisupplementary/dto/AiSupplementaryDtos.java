@@ -255,6 +255,10 @@ public final class AiSupplementaryDtos {
         @Builder.Default
         private List<String> mediumSkills = new ArrayList<>();
 
+        /** Tỷ lệ % đúng của riêng Hán tự, Từ vựng, Ngữ pháp, chỉ dùng cho phần đề xuất. */
+        @Builder.Default
+        private Map<String, Double> languageSkillAccuracy = new LinkedHashMap<>();
+
         public SkillMetricDto getSkill(String skillKey) {
             return skills == null || skillKey == null ? null : skills.get(AssessmentScoringService.skillGroup(skillKey));
         }

@@ -46,4 +46,24 @@ public interface ExamRepository extends JpaRepository<Exam, Long> {
     List<Object[]> countPerType();
 
     long countByExamTypeIgnoreCase(String examType);
+
+    /** True once any learner has started or submitted the exam. */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM attempts WHERE exam_id = :examId)
+                OR EXISTS (SELECT 1 FROM exam_results WHERE exam_id = :examId)
+            """, nativeQuery = true)
+    boolean hasBeenTaken(@Param("examId") Long examId);
+
+    /**
+     * Learners still inside the exam's time limit (plus the submission grace period). Abandoned attempts keep the
+     * IN_PROGRESS status, so they are ignored once their time is up; untimed exams count for one day.
+     */
+    @Query(value = """
+            SELECT COUNT(DISTINCT a.user_id) FROM attempts a
+            JOIN exams e ON e.exam_id = a.exam_id
+            WHERE a.exam_id = :examId AND a.status = 'IN_PROGRESS'
+              AND a.started_at + COALESCE(NULLIF(e.duration_minutes, 0), 1440) * INTERVAL '1 minute'
+                  + INTERVAL '15 seconds' > NOW()
+            """, nativeQuery = true)
+    long countLearnersInProgress(@Param("examId") Long examId);
 }
