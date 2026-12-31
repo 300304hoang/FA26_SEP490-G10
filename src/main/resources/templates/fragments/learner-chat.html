@@ -5,7 +5,9 @@
     <div class="jlpt-chat" id="jlptChat"
          th:attr="data-csrf-token=${_csrf.token},data-csrf-header=${_csrf.headerName}">
         <button class="jlpt-chat-toggle" type="button" aria-expanded="false"
-                aria-controls="jlptChatPanel">Hỏi đáp JLPT</button>
+                aria-controls="jlptChatPanel" aria-label="Hỏi đáp JLPT">
+            <i class="bi bi-chat-dots-fill" aria-hidden="true"></i>
+        </button>
         <section class="jlpt-chat-panel" id="jlptChatPanel" aria-label="Trợ lý học JLPT" hidden>
             <div class="jlpt-chat-heading">
                 <strong>Trợ lý tiếng Nhật</strong>

@@ -98,15 +98,109 @@ document.addEventListener('DOMContentLoaded', () => {
     if (destination === messages) messages.scrollTo({top: messages.scrollHeight, behavior: 'smooth'});
     return p;
   };
+  const viewport = document.defaultView;
+  const positionKey = 'jlptChatPosition';
+  let position = null;
+  let dragged = false;
+  const clamp = (value, max) => Math.max(0, Math.min(value, max));
+  function place() {
+    if (!viewport) return;
+    const width = document.documentElement.clientWidth;
+    const mobile = viewport.matchMedia('(max-width: 479px)').matches;
+    const height = viewport.innerHeight;
+    const size = toggle.offsetWidth;
+    const x = clamp(position?.x ?? width - size - 20, width - size);
+    const y = clamp(position?.y ?? height - size - 20, height - size);
+    Object.assign(root.style, {left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto'});
+    if (panel.hidden) return;
+    if (mobile) {
+      panel.style.removeProperty('left');
+      panel.style.removeProperty('top');
+      return;
+    }
+    const w = panel.offsetWidth, h = panel.offsetHeight;
+    let left = x + size / 2 < width / 2 ? x : x + size - w;
+    let top = y + size / 2 < height / 2 ? y + size + 8 : y - h - 8;
+    if (position?.panelX != null) {
+      left = position.panelX;
+      top = position.panelY;
+    } else if (top < 0 || top + h > height) {
+      // Near the middle, prefer opening beside the launcher.
+      left = x + size / 2 < width / 2 ? x + size + 8 : x - w - 8;
+      top = y - h / 2;
+    }
+    panel.style.left = clamp(left, width - w) + 'px';
+    panel.style.top = clamp(top, height - h) + 'px';
+  }
+
+  function enableDrag(handle) {
+    let drag;
+    handle.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      if (handle !== toggle && (viewport.matchMedia('(max-width: 479px)').matches ||
+          event.target.closest('button, select, input, textarea, a'))) return;
+      dragged = false;
+      drag = {id: event.pointerId, x: event.clientX, y: event.clientY,
+        button: toggle.getBoundingClientRect(), box: panel.getBoundingClientRect()};
+      handle.setPointerCapture(event.pointerId);
+    });
+    handle.addEventListener('pointermove', event => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+      if (!dragged && Math.hypot(dx, dy) < 5) return;
+      dragged = true;
+      position = {x: drag.button.left + dx, y: drag.button.top + dy};
+      if (handle !== toggle) {
+        position.panelX = drag.box.left + dx;
+        position.panelY = drag.box.top + dy;
+      }
+      place();
+    });
+    const finish = event => {
+      if (!drag || event.pointerId !== drag.id) return;
+      drag = null;
+      if (!dragged) return;
+      try {
+        viewport.sessionStorage.setItem(positionKey, JSON.stringify(position));
+      } catch {
+        position = null;
+        place();
+      }
+    };
+    handle.addEventListener('pointerup', finish);
+    handle.addEventListener('pointercancel', finish);
+    handle.addEventListener('lostpointercapture', finish);
+  }
+  if (viewport) {
+    try {
+      const saved = JSON.parse(viewport.sessionStorage.getItem(positionKey));
+      if (Number.isFinite(saved?.x) && Number.isFinite(saved.y) &&
+          (saved.panelX == null || (Number.isFinite(saved.panelX) && Number.isFinite(saved.panelY)))) position = saved;
+    } catch {
+      position = null;
+    }
+    place();
+    enableDrag(toggle);
+    enableDrag(root.querySelector('.jlpt-chat-heading'));
+    viewport.addEventListener('resize', place);
+  }
+
   const setOpen = open => {
     panel.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
-    if (!open) return;
+    place();
+    if (!open) {
+      toggle.focus();
+      return;
+    }
     if (input.disabled || remaining === 0) {
       loadList().then(() => input.focus()).catch(() => { quota.textContent = 'Không tải được hạn mức hôm nay.'; });
     } else input.focus();
   };
-  toggle.addEventListener('click', () => setOpen(panel.hidden));
+  toggle.addEventListener('click', event => {
+    if (dragged && event?.detail) return;
+    setOpen(panel.hidden);
+  });
   close.addEventListener('click', () => setOpen(false));
   const loadList = async (beforeId = null) => {
     const url = '/api/learner/ai-chat' + (beforeId ? `?beforeId=${beforeId}` : '');

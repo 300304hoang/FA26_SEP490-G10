@@ -70,11 +70,6 @@
                         <span th:text="${savedRoadmapJson != null and !savedRoadmapJson.isBlank()} ? 'Cập nhật lại Roadmap JLPT' : 'Tạo Roadmap &amp; Gợi ý khóa học AI'">Tạo Roadmap &amp; Gợi ý khóa học AI</span>
                     </button>
                 </div>
-                <a th:if="${!canGenerateRoadmap}"
-                   th:href="@{/exams/placement}"
-                   class="btn btn-warning text-dark btn-sm rounded-pill px-3 py-2 fw-semibold shadow-sm">
-                    <i class="bi bi-card-checklist me-1"></i> Làm bài đánh giá đầu vào để tạo Roadmap &rarr;
-                </a>
             </div>
             <div th:if="${!canGenerateRoadmap}" class="alert alert-warning mt-3 mb-0 small d-flex align-items-center gap-2 rounded-3">
                 <i class="bi bi-exclamation-triangle-fill fs-5"></i>
@@ -446,7 +441,6 @@
                                 + '<div class="fw-bold mb-1"><i class="bi bi-info-circle-fill me-1"></i>Chưa có dữ liệu để tạo Lộ trình học</div>'
                                 + '<p class="small mb-2">Vui lòng làm <strong>bài đánh giá đầu vào</strong> hoặc <strong>học và làm Quiz trong khóa học đủ 1 tuần</strong> để hệ thống có đủ dữ liệu phân tích năng lực của bạn.</p>'
                                 + '<div class="d-flex flex-wrap gap-2">'
-                                + '<a href="/exams/placement" class="btn btn-sm btn-warning text-dark fw-semibold rounded-pill px-3"><i class="bi bi-card-checklist me-1"></i>Làm bài đánh giá đầu vào &rarr;</a>'
                                 + '<a href="/learning/my-courses" class="btn btn-sm btn-outline-primary fw-semibold rounded-pill px-3"><i class="bi bi-book me-1"></i>Vào khóa học của tôi &rarr;</a>'
                                 + '</div></div>';
                             return;

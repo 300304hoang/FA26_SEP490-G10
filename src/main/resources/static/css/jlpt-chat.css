@@ -1,6 +1,6 @@
 .jlpt-chat{position:fixed;right:20px;bottom:20px;z-index:1050;font-family:inherit;color:#173b57}
-.jlpt-chat-toggle{border:0;border-radius:999px;padding:13px 20px;background:#173b57;color:#fff;box-shadow:0 5px 20px #173b5740;font-weight:700}
-.jlpt-chat-panel{position:absolute;right:0;bottom:62px;width:min(370px,calc(100vw - 32px));height:min(490px,calc(100vh - 110px));background:#fff;border:1px solid #dce4ea;border-radius:18px;box-shadow:0 12px 35px #173b5733;display:flex;flex-direction:column;overflow:hidden}
+.jlpt-chat-toggle{border:0;border-radius:50%;width:46px;height:46px;display:grid;place-items:center;touch-action:none;cursor:grab;user-select:none;font-size:21px;padding:0;background:#173b57;color:#fff;box-shadow:0 5px 20px #173b5740;font-weight:700}
+.jlpt-chat-panel{position:fixed;right:20px;bottom:76px;width:min(340px,calc(100vw - 32px));height:min(430px,calc(100dvh - 16px));background:#fff;border:1px solid #dce4ea;border-radius:18px;box-shadow:0 12px 35px #173b5733;display:flex;flex-direction:column;overflow:hidden}
 .jlpt-chat-panel[hidden]{display:none}
 .jlpt-chat-heading{padding:14px 18px;background:#173b57;color:#fff;display:flex;justify-content:space-between;align-items:center}
 .jlpt-chat-close{border:0;background:transparent;color:white;font-size:24px;line-height:1}
@@ -32,6 +32,9 @@
 .jlpt-chat-typing span:nth-child(3){animation-delay:.3s}
 @keyframes jlpt-chat-dot{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-5px);opacity:1}}
 .jlpt-chat :focus-visible{outline:2px solid #e06d53;outline-offset:2px}
-@media(max-width:479px){.jlpt-chat{right:0;bottom:0}.jlpt-chat-toggle{margin:0 12px 12px}.jlpt-chat-panel{position:fixed;inset:0;width:100vw;height:100dvh;border:0;border-radius:0}}
+@media(min-width:480px){.jlpt-chat-heading{cursor:grab;touch-action:none;user-select:none}}
+.jlpt-chat-toggle:focus-visible,.jlpt-chat-close:focus-visible{outline:3px solid #58b9ff;outline-offset:2px}
+@media(max-height:360px){.jlpt-chat-panel{overflow-y:auto}.jlpt-chat-messages{min-height:80px}}
+@media(max-width:479px){.jlpt-chat-panel{position:fixed;inset:0;width:100vw;height:100dvh;border:0;border-radius:0}}
 @media(prefers-color-scheme:dark){.jlpt-chat{color:#e5eef4}.jlpt-chat-panel{background:#172733;border-color:#385363}.jlpt-chat-heading{background:#102f45}.jlpt-chat-tools{border-color:#385363}.jlpt-chat-tools button,.jlpt-chat-tools select{background:#203b4a;color:#e5eef4;border-color:#4a6675}.jlpt-chat-messages{background:#10212c}.jlpt-chat-message{background:#203b4a;border-color:#385363;color:#e5eef4}.jlpt-chat-message.user{background:#294759}.jlpt-chat-message a{color:#8dd5ff}.jlpt-chat-quota,.jlpt-chat-compose small,.jlpt-chat-report{color:#b6cbd8}.jlpt-chat-compose textarea{background:#203b4a;color:#fff;border-color:#4a6675}.jlpt-chat-retry{color:#e5eef4}}
 @media(prefers-reduced-motion:reduce){.jlpt-chat-messages{scroll-behavior:auto}.jlpt-chat-typing span{animation:none}}

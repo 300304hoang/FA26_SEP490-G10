@@ -126,9 +126,6 @@
                                 <p class="text-muted small mb-0">Hệ thống sẽ tự động chấm điểm và hiển thị giải thích chi tiết từng câu.</p>
                             </div>
                             <div class="d-flex gap-2">
-                                <button type="button" class="btn btn-outline-secondary rounded-pill px-4" onclick="scrollToUnanswered()">
-                                    <i class="bi bi-search me-1"></i> Tìm câu chưa làm
-                                </button>
                                 <button type="button" class="btn btn-sakura rounded-pill px-5 fw-bold shadow-sm" onclick="confirmSubmit()">
                                     <i class="bi bi-send-check-fill me-1"></i> Nộp bài làm
                                 </button>
@@ -248,17 +245,19 @@
                 }
             }
 
-            function scrollToUnanswered() {
-                const cards = document.querySelectorAll('.question-card');
-                for (let card of cards) {
-                    const id = card.id.replace('question-card-', '');
-                    if (!answeredMap[id]) {
-                        scrollToQuestion(id);
-                        return;
-                    }
-                }
-                alert('Tuyệt vời! Bạn đã trả lời tất cả các câu hỏi.');
-            }
+            window.addEventListener('pageshow', () => {
+                const btn = document.getElementById('confirmSubmitBtn');
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-send-check-fill me-1"></i> Xác nhận nộp bài';
+                // Trình duyệt có thể khôi phục radio sau sự kiện pageshow.
+                setTimeout(() => {
+                    Object.keys(answeredMap).forEach(id => delete answeredMap[id]);
+                    document.querySelectorAll('.option-label.active').forEach(el => el.classList.remove('active'));
+                    document.querySelectorAll('.palette-btn.answered').forEach(el => el.classList.remove('answered'));
+                    document.querySelectorAll('.option-radio:checked').forEach(onAnswerSelected);
+                    updateProgress();
+                }, 0);
+            });
 
             function confirmSubmit() {
                 const total = document.querySelectorAll('.question-card').length || totalQ;

@@ -162,10 +162,9 @@ class LearnerCourseControllerTest extends LearnerCourseBase {
     }
 
     @Test
-    @DisplayName("UTC_LCC_015 mock exam not found")
+    @DisplayName("UTC_LCC_015 legacy mock exam links redirect to the list")
     void UTC_LCC_015() throws Exception {
-        when(catalogService.findJlptMockExam(999999L)).thenReturn(Optional.empty());
-        mvc.perform(get("/mock-exam/999999")).andExpect(status().is4xxClientError());
+        mvc.perform(get("/mock-exam/999999")).andExpect(redirectedUrl("/mock-exam"));
     }
 
     // ---------- register submit ----------
@@ -321,4 +320,50 @@ class LearnerCourseControllerTest extends LearnerCourseBase {
         mvc.perform(get("/learning/lessons/30").principal(auth)).andExpect(redirectedUrl("/exams/42/take"));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"MASTERED,MASTERED,false,true", "MASTERED,REVIEWING,false,false",
+            "MASTERED,NEW,false,false", "MASTERED,REVIEWING,true,true"})
+    void flashcardLessonCompletesOnlyWhenEveryCardIsRemembered(String first, String second, boolean doneBefore,
+                                                               boolean counted) throws Exception {
+        var cards = List.of(flashcard(1L, first), flashcard(2L, second));
+        when(flashcards.findByLessonId(12L)).thenReturn(cards);
+        when(quizService.hasPassedRequiredPractice(12L, 10L)).thenReturn(true);
+        when(progressService.markLessonCompleted(10L, 10L, 12L)).thenReturn(true);
+        if (doneBefore) when(progressService.getCompletedLessonIds(10L, 10L)).thenReturn(java.util.Set.of(12L));
+        mvc.perform(post("/learning/lessons/12/complete").principal(auth))
+                .andExpect(redirectedUrl("/learning/lessons/13"))
+                .andExpect(flash().attributeExists(counted ? "successMessage" : "warningMessage"));
+        verify(progressService, org.mockito.Mockito.times(counted ? 1 : 0)).markLessonCompleted(10L, 10L, 12L);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"MASTERED,true,true", "REVIEWING,true,false", "MASTERED,false,false"})
+    void rememberingTheLastCardCompletesTheLessonWithoutMovingOn(String lastCard, boolean practicePassed, boolean completed)
+            throws Exception {
+        var cards = List.of(flashcard(1L, "MASTERED"), flashcard(2L, lastCard));
+        when(flashcards.findByLessonId(12L)).thenReturn(cards);
+        when(quizService.hasPassedRequiredPractice(12L, 10L)).thenReturn(practicePassed);
+        when(progressService.markLessonCompleted(10L, 10L, 12L)).thenReturn(true);
+        mvc.perform(post("/learning/lessons/12/flashcards-complete").principal(auth)).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.completed").value(completed))
+                .andExpect(flash().attributeCount(0));
+        verify(progressService, org.mockito.Mockito.times(completed ? 1 : 0)).markLessonCompleted(10L, 10L, 12L);
+    }
+
+    @Test
+    void vocabularyTableWithoutVisibleDeckDoesNotRequireRememberingCards() throws Exception {
+        when(lessonDetailService.buildLessonStudyView(12L)).thenReturn(
+                new com.jeps.modules.manager.lessons.dto.LessonDtos.LessonStudyView(null, "", List.of(flashcard(1L, "NEW")),
+                        List.of(), "", List.of(), List.of(), null, null, java.util.Map.of("words", List.of("単語"))));
+        when(quizService.hasPassedRequiredPractice(12L, 10L)).thenReturn(true);
+        when(progressService.markLessonCompleted(10L, 10L, 12L)).thenReturn(true);
+        mvc.perform(post("/learning/lessons/12/complete").principal(auth)).andExpect(flash().attributeExists("successMessage"));
+    }
+
+    private static com.jeps.modules.flashcard.entity.Flashcard flashcard(long id, String status) {
+        var card = new com.jeps.modules.flashcard.entity.Flashcard();
+        card.setFlashcardId(id);
+        card.setReviewStatus(status);
+        return card;
+    }
 }

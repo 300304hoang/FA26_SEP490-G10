@@ -1,5 +1,6 @@
 package com.jeps.modules.flashcard.controller;
 
+import com.jeps.common.util.PageLinks;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeps.common.util.CurrentUserSession;
@@ -45,6 +46,7 @@ public class FlashcardController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String level,
             @RequestParam(defaultValue = "system") String tab,
+            @RequestParam(defaultValue = "0") int page,
             org.springframework.security.core.Authentication authentication,
             Model model
     ) {
@@ -53,11 +55,17 @@ public class FlashcardController {
         List<FlashcardDeckDto> userDecks = flashcardService.getUserFlashcardDecks(keyword, level, currentUserId);
         Map<String, Long> stats = flashcardService.getStatistics(currentUserId);
 
-        model.addAttribute("systemDecks", systemDecks);
-        model.addAttribute("userDecks", userDecks);
+        boolean personal = "user".equals(tab);
+        var systemPage = PageLinks.slice(systemDecks, personal ? 0 : page, 10);
+        var userPage = PageLinks.slice(userDecks, personal ? page : 0, 10);
+        model.addAttribute("systemDecks", systemPage.getContent());
+        model.addAttribute("userDecks", userPage.getContent());
+        model.addAttribute("deckPage", personal ? userPage : systemPage);
+        model.addAttribute("pageUrl", PageLinks.of("/flashcards", "tab", personal ? "user" : "system",
+                "keyword", keyword, "level", level));
         model.addAttribute("totalSystemDecks", systemDecks.size());
         model.addAttribute("totalUserDecks", userDecks.size());
-        model.addAttribute("activeTab", tab != null ? tab : "system");
+        model.addAttribute("activeTab", personal ? "user" : "system");
         model.addAttribute("stats", stats);
         model.addAttribute("keyword", keyword);
         model.addAttribute("selectedLevel", level != null ? level : "ALL");

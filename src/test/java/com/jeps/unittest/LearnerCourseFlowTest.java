@@ -514,4 +514,44 @@ class LearnerCourseFlowTest {
             assertThat(engine.process(badge, context)).doesNotContain("Cần bù đắp");
         }
     }
+
+    @Test
+    void placementButtonAppearsOnceOnlyWithoutRecommendation() throws Exception {
+        String html = new org.springframework.core.io.ClassPathResource("templates/pages/learning/recommended-courses.html")
+                .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(html).containsOnlyOnce("/exams/placement");
+        int link = html.indexOf("/exams/placement");
+        String button = html.substring(html.lastIndexOf("<a ", link), html.indexOf("</a>", link) + 4);
+        var engine = new org.thymeleaf.spring6.SpringTemplateEngine();
+        engine.setTemplateResolver(new org.thymeleaf.templateresolver.StringTemplateResolver());
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        var exchange = org.thymeleaf.web.servlet.JakartaServletWebApplication
+                .buildApplication(request.getServletContext())
+                .buildExchange(request, new org.springframework.mock.web.MockHttpServletResponse());
+        var context = new org.thymeleaf.context.WebContext(exchange);
+        for (boolean hasProgress : List.of(false, true)) {
+            context.setVariable("canGenerateRoadmap", hasProgress);
+            assertThat(engine.process(button, context)).containsOnlyOnce("/exams/placement");
+        }
+        context.setVariable("examRecommendation", new Object());
+        assertThat(engine.process(button, context)).isBlank();
+    }
+
+    @Test
+    void weakKanjiHiddenInsideAStrongLanguageGroupStillGetsItsOwnCourse() {
+        when(courses.findByStatusOrderByCreatedAtDesc("PUBLISHED")).thenReturn(List.of(
+                published(1, "N4 Toàn diện", "N4"), published(2, "N4 Ngữ pháp", "N4"), published(3, "N4 Hán tự", "N4")));
+        var questions = new java.util.ArrayList<com.jeps.modules.exam.dto.QuestionDto>();
+        for (String type : List.of("KANJI", "GRAMMAR", "VOCABULARY")) {
+            questions.add(com.jeps.modules.exam.dto.QuestionDto.builder().skillType(type).skillGroup("VOCAB_GRAMMAR")
+                    .isUserCorrect(!"KANJI".equals(type)).build());
+        }
+        var result = ExamResultResponse.builder().percentage(BigDecimal.valueOf(66)).jlptLevel("N4").questions(questions)
+                .canonicalSkills(new com.jeps.modules.exam.service.impl.AssessmentScoringServiceImpl()
+                        .calculateSkillBreakdown(questions, true)).build();
+        var dto = recommendationService.getRecommendationsFromExamResult(result, null, "N4", "YES", "N4");
+        assertThat(dto.getWeakestSkill()).isEqualTo("Hán tự");
+        assertThat(ids(dto)).startsWith(1L, 3L);
+        assertThat(dto.getAllRecommendations().get(1).getTag()).isEqualTo("Chuyên sâu Hán tự");
+    }
 }

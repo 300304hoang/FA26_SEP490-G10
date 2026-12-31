@@ -86,7 +86,7 @@
     }
 
     function unlearnedCards() {
-        return originalCards.filter(function (c) { return c.reviewStatus === 'REVIEWING'; });
+        return originalCards.filter(function (c) { return c.reviewStatus !== 'MASTERED'; });
     }
 
     function updateStats() {
@@ -164,6 +164,7 @@
         var csrfHeader = root.dataset.csrfHeader;
         var csrfToken = root.dataset.csrfToken;
         if (csrfHeader && csrfToken) headers[csrfHeader] = csrfToken;
+        pendingReviews++;
         fetch(root.dataset.reviewUrl || '/flashcards/practice/review', {
             method: 'POST',
             headers: headers,
@@ -181,6 +182,83 @@
                 if (cards[currentIndex] === card) renderCard();
             }
             showSaveError(true);
+        }).then(function () {
+            pendingReviews--;
+            completeIfAllMastered();
+            if (submitWhenSaved && pendingReviews === 0) submitWhenSaved();
+        });
+    }
+
+    // ---- Hoàn thành bài: ngay khi mọi thẻ đã lưu là "Đã nhớ", không phụ thuộc nút chuyển bài ----
+    var completed = root.dataset.completed === 'true';
+    var completing = false;
+    var completeMessage = '';
+
+    function renderCompletionNote() {
+        var note = q('completionNote');
+        if (!note) return;
+        var text = completed ? 'Bài học này đã được tính là hoàn thành.'
+            : (unlearnedCards().length > 0 ? 'Bấm Đã nhớ ở tất cả các thẻ thì bài này mới được tính là hoàn thành.' : completeMessage);
+        note.textContent = text;
+        note.hidden = !text;
+        note.classList.toggle('text-success', completed);
+        note.classList.toggle('text-danger', !completed);
+    }
+
+    function completeIfAllMastered() {
+        if (completed || completing || pendingReviews > 0 || unlearnedCards().length > 0 || !root.dataset.completeUrl) return;
+        completing = true;
+        var headers = {};
+        if (root.dataset.csrfHeader && root.dataset.csrfToken) headers[root.dataset.csrfHeader] = root.dataset.csrfToken;
+        fetch(root.dataset.completeUrl, { method: 'POST', headers: headers, credentials: 'same-origin' }).then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+        }).then(function (body) {
+            completed = body.completed === true;
+            completeMessage = body.message || '';
+            if (completed) refreshCurriculum();
+        }).catch(function (err) {
+            console.warn('Không ghi nhận được hoàn thành bài:', err);
+            completeMessage = 'Chưa ghi nhận được hoàn thành bài. Vui lòng tải lại trang.';
+        }).then(function () {
+            completing = false;
+            renderCompletionNote();
+        });
+    }
+
+    // Cập nhật % tiến độ, số bài đã học và nhãn "Đã học" ở panel bên phải, giữ nguyên các chương đang mở.
+    function refreshCurriculum() {
+        fetch(window.location.href, { credentials: 'same-origin' }).then(function (res) { return res.text(); }).then(function (html) {
+            var fresh = new DOMParser().parseFromString(html, 'text/html');
+            ['.lesson-curriculum-progress', '.lesson-curriculum-skill-count', '.lesson-curriculum-item'].forEach(function (selector) {
+                var now = document.querySelectorAll(selector);
+                var next = fresh.querySelectorAll(selector);
+                if (now.length !== next.length) return;
+                now.forEach(function (el, i) {
+                    el.innerHTML = next[i].innerHTML;
+                    ['style', 'data-locked', 'data-lock-message'].forEach(function (name) {
+                        if (next[i].hasAttribute(name)) el.setAttribute(name, next[i].getAttribute(name));
+                        else el.removeAttribute(name);
+                    });
+                });
+            });
+        }).catch(function () { /* lần tải trang sau sẽ hiển thị đúng */ });
+    }
+
+    // Bấm chuyển bài ngay sau khi chấm thẻ cuối: chờ lưu xong để không mất trạng thái thẻ đó.
+    var pendingReviews = 0;
+    var submitWhenSaved = null;
+    var completeForm = document.getElementById('lessonCompleteForm');
+    if (completeForm) {
+        completeForm.addEventListener('submit', function (event) {
+            if (pendingReviews === 0) return;
+            event.preventDefault();
+            if (submitWhenSaved) return;
+            submitWhenSaved = function () {
+                submitWhenSaved = null;
+                completeForm.submit();
+            };
+            window.setTimeout(function () { if (submitWhenSaved) submitWhenSaved(); }, 5000);
         });
     }
 
@@ -341,10 +419,11 @@
         studyEl.hidden = true;
         var unlearned = unlearnedCards().length;
         setText('finishedMastered', countStatus('MASTERED'));
-        setText('finishedNew', unlearned + countStatus('NEW'));
+        setText('finishedNew', unlearned);
         setText('unlearnedCount', unlearned);
         var unlearnedBtn = root.querySelector('[data-fc-action="practiceUnlearned"]');
         if (unlearnedBtn) unlearnedBtn.hidden = unlearned === 0;
+        renderCompletionNote();
         finishedEl.hidden = false;
     }
 
@@ -428,4 +507,5 @@
         }
     }
     renderCard();
+    completeIfAllMastered();
 })();

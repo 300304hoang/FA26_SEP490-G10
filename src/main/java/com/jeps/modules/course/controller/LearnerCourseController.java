@@ -294,22 +294,8 @@ public class LearnerCourseController {
 
         // Skill study view from LessonDetailService (Kanji, Grammar, Vocab, Reading,
         // Listening details). Đã gồm flashcard của bài nên dùng lại, không truy vấn lần nữa.
-        LessonStudyView studyView = null;
-        try {
-            studyView = lessonDetailService.buildLessonStudyView(lesson.getId());
-        } catch (Exception exception) {
-            log.warn("Could not build lesson study view for lesson {}", lessonId, exception);
-        }
-        List<Flashcard> lessonFlashcards = studyView != null && studyView.flashcards() != null
-                ? studyView.flashcards()
-                : flashcardRepository.findByLessonId(lesson.getId());
-        // Chỉ lấy thẻ chính thức của bài (thẻ không người tạo hoặc do Manager/Admin tạo), bỏ thẻ cá nhân học viên tự
-        // gắn vào bài; rồi gán trạng thái ghi nhớ của chính học viên này (1 truy vấn).
-        Long learnerId = learner.getId();
-        lessonFlashcards = lessonFlashcards.stream()
-                .filter(card -> !card.isPersonalCard())
-                .collect(java.util.stream.Collectors.toList());
-        flashcardService.applyUserReviewStatuses(lessonFlashcards, learnerId);
+        LessonStudyView studyView = loadStudyView(lessonId);
+        List<Flashcard> lessonFlashcards = loadLessonFlashcards(studyView, lessonId, learner.getId());
 
         Set<Long> unlockedExamIds = new HashSet<>();
         Map<Long, com.jeps.modules.exam.dto.ExamPrerequisiteResult> examPrereqMap = new HashMap<>();
@@ -353,6 +339,42 @@ public class LearnerCourseController {
         return "pages/learning/lesson-study";
     }
 
+    private LessonStudyView loadStudyView(Long lessonId) {
+        try {
+            return lessonDetailService.buildLessonStudyView(lessonId);
+        } catch (Exception exception) {
+            log.warn("Could not build lesson study view for lesson {}", lessonId, exception);
+            return null;
+        }
+    }
+
+    /**
+     * Chỉ lấy thẻ chính thức của bài (thẻ không người tạo hoặc do Manager/Admin tạo), bỏ thẻ cá nhân học viên tự
+     * gắn vào bài; rồi gán trạng thái ghi nhớ của chính học viên này (1 truy vấn).
+     */
+    private List<Flashcard> loadLessonFlashcards(LessonStudyView studyView, Long lessonId, Long learnerId) {
+        List<Flashcard> cards = studyView != null && studyView.flashcards() != null
+                ? studyView.flashcards()
+                : flashcardRepository.findByLessonId(lessonId);
+        cards = cards.stream()
+                .filter(card -> !card.isPersonalCard())
+                .collect(java.util.stream.Collectors.toList());
+        flashcardService.applyUserReviewStatuses(cards, learnerId);
+        return cards;
+    }
+
+    /** Số thẻ học viên chưa bấm "Đã nhớ"; 0 nếu trang bài học không hiện bộ thẻ (khớp hasFlashcardDeck ở lesson-study). */
+    private long countUnlearnedFlashcards(Long lessonId, Long learnerId) {
+        LessonStudyView studyView = loadStudyView(lessonId);
+        if (studyView != null && studyView.vocabDetail() != null
+                && studyView.vocabDetail().get("words") instanceof java.util.Collection<?> words && !words.isEmpty()) {
+            return 0;
+        }
+        return loadLessonFlashcards(studyView, lessonId, learnerId).stream()
+                .filter(card -> !"MASTERED".equalsIgnoreCase(card.getReviewStatus()))
+                .count();
+    }
+
     private String resolveLearningRoomRefererPath(HttpServletRequest request, Long requestedLessonId) {
         if (request == null) {
             return null;
@@ -372,6 +394,20 @@ public class LearnerCourseController {
         } catch (IllegalArgumentException ignored) {
         }
         return null;
+    }
+
+    /**
+     * Trang học bài gọi ngay khi thẻ cuối cùng được bấm "Đã nhớ": ghi nhận hoàn thành mà không cần bấm chuyển bài.
+     * Dùng chung mọi điều kiện của completeLesson (đăng ký, bài khóa, luyện tập, nhớ hết thẻ).
+     */
+    @PostMapping("/lessons/{lessonId}/flashcards-complete")
+    @ResponseBody
+    public Map<String, Object> completeFlashcardLesson(@PathVariable Long lessonId, Principal principal, HttpSession session) {
+        var result = new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap();
+        completeLesson(lessonId, principal, session, result);
+        Map<String, ?> flash = result.getFlashAttributes();
+        Object message = flash.containsKey("warningMessage") ? flash.get("warningMessage") : flash.get("errorMessage");
+        return Map.of("completed", flash.containsKey("successMessage"), "message", message == null ? "" : message);
     }
 
     /**
@@ -435,8 +471,8 @@ public class LearnerCourseController {
         }
         Set<Long> locked = new HashSet<>();
         Map<Long, String> messages = new HashMap<>();
-        CourseViewHelper.populateMidtermLockedLessons(courseLessons,
-                lessonProgressService.getCompletedLessonIds(learner.getId(), course.getId()), locked, messages);
+        Set<Long> completedLessonIds = lessonProgressService.getCompletedLessonIds(learner.getId(), course.getId());
+        CourseViewHelper.populateMidtermLockedLessons(courseLessons, completedLessonIds, locked, messages);
         if (locked.contains(lessonId)) {
             redirectAttributes.addFlashAttribute("errorMessage", messages.get(lessonId));
             return "redirect:/courses/" + course.getId();
@@ -451,10 +487,21 @@ public class LearnerCourseController {
                     learner.getId(), lesson.getId(), e.getMessage());
             practicePassed = false;
         }
+        String incompleteMessage = null;
         if (!practicePassed) {
+            incompleteMessage = "Bạn cần nộp bài luyện tập và đạt điểm yêu cầu thì bài \"" + lesson.getTitle()
+                    + "\" mới được tính là đã học.";
+        } else if (!completedLessonIds.contains(lessonId)) {
+            // Bài Flashcard: phải nhớ hết các thẻ. Bài đã hoàn thành trước đó thì giữ nguyên dù ôn lại chưa nhớ.
+            long unlearned = countUnlearnedFlashcards(lessonId, learner.getId());
+            if (unlearned > 0) {
+                incompleteMessage = "Bạn còn " + unlearned + " thẻ chưa nhớ. Khi bạn bấm Đã nhớ ở tất cả các thẻ thì bài \""
+                        + lesson.getTitle() + "\" mới được tính là đã học.";
+            }
+        }
+        if (incompleteMessage != null) {
             // Không đánh dấu hoàn thành, nhưng vẫn cho learner chuyển sang bài kế tiếp.
-            redirectAttributes.addFlashAttribute("warningMessage",
-                    "Bạn cần nộp bài luyện tập và đạt điểm yêu cầu thì bài \"" + lesson.getTitle() + "\" mới được tính là đã học.");
+            redirectAttributes.addFlashAttribute("warningMessage", incompleteMessage);
             if (currentIdx >= 0 && currentIdx < courseLessons.size() - 1) {
                 return "redirect:/learning/lessons/" + courseLessons.get(currentIdx + 1).getId();
             }

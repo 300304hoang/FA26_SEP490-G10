@@ -204,24 +204,74 @@ window.sanitizeSafeHtml = function (dirtyHtml) {
     return '';
 };
 
-/**
- * Phát âm tiếng Nhật bằng giọng đọc của trình duyệt (Web Speech API). Dùng chung cho trang học bài,
- * các trang Flashcard và trang chi tiết bài học của manager.
- * @param {string} text  chữ cần đọc
- * @param {number} [rate] tốc độ đọc (mặc định 0.85)
- * @returns {boolean} false nếu trình duyệt không hỗ trợ hoặc không có chữ để đọc
- */
-window.speakJapanese = function (text, rate) {
-    if (!text || !('speechSynthesis' in window)) return false;
-    try {
-        window.speechSynthesis.cancel();
-        var utterance = new SpeechSynthesisUtterance(String(text));
-        utterance.lang = 'ja-JP';
-        utterance.rate = typeof rate === 'number' ? rate : 0.85;
-        window.speechSynthesis.speak(utterance);
-        return true;
-    } catch (e) {
-        console.warn('Speech synthesis error:', e);
-        return false;
+// Web Speech may publish its voice list asynchronously or never expose it on mobile.
+(() => {
+    let request = 0;
+    let warned = false;
+    function warn(message) {
+        if (warned) return;
+        warned = true;
+        const notice = document.createElement('div');
+        notice.className = 'alert alert-warning shadow position-fixed top-0 start-50 translate-middle-x mt-3';
+        notice.style.cssText = 'z-index:1100;width:min(95vw,26rem);pointer-events:none';
+        notice.setAttribute('role', 'status');
+        notice.textContent = message;
+        document.body.append(notice);
+        setTimeout(() => notice.remove(), 5000);
     }
-};
+
+    window.speakJapanese = function (text, rate = 0.85) {
+        if (!text) return false;
+        const id = ++request;
+        const synth = window.speechSynthesis;
+        const failed = () => {
+            if (id === request) warn('Không thể phát âm tiếng Nhật trên thiết bị này.');
+        };
+        if (!synth || !window.SpeechSynthesisUtterance) {
+            failed();
+            return false;
+        }
+        let wait;
+        function speak() {
+            clearTimeout(wait);
+            synth.removeEventListener?.('voiceschanged', ready);
+            if (id !== request) return;
+            try {
+                const voices = synth.getVoices();
+                const voice = voices.find(v => /^ja([-_]|$)/i.test(v.lang));
+                if (!voice && voices.length) {
+                    warn('Thiết bị chưa có giọng đọc tiếng Nhật.');
+                    return;
+                }
+                const utterance = new SpeechSynthesisUtterance(String(text));
+                if (voice) utterance.voice = voice;
+                utterance.lang = voice?.lang || 'ja-JP';
+                utterance.rate = rate;
+                const timeout = setTimeout(failed, 4000);
+                utterance.onstart = utterance.onend = () => clearTimeout(timeout);
+                utterance.onerror = event => {
+                    clearTimeout(timeout);
+                    if (!['canceled', 'interrupted'].includes(event.error)) failed();
+                };
+                synth.speak(utterance);
+            } catch (error) {
+                failed();
+            }
+        }
+        function ready() {
+            if (synth.getVoices().length) speak();
+        }
+        try {
+            synth.cancel();
+            if (synth.getVoices().length) speak();
+            else {
+                synth.addEventListener?.('voiceschanged', ready);
+                wait = setTimeout(speak, 750);
+            }
+            return true;
+        } catch (error) {
+            failed();
+            return false;
+        }
+    };
+})();
