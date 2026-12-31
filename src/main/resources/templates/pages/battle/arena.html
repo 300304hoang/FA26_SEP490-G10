@@ -7,7 +7,11 @@
         <link rel="stylesheet" th:href="@{/css/battle-arena.css(v='20261210-0010')}">
         <div class="battle-arena-page">
         <input type="hidden" id="battleCsrfToken" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-        <div id="battleAlert" class="alert d-none" role="alert"></div>
+        <div id="battleAlert" class="alert alert-dismissible d-none" role="alert"
+             style="position:fixed;top:.5rem;left:50%;transform:translateX(-50%);width:min(32rem,95vw);z-index:1100;pointer-events:none">
+            <span id="battleMessage"></span>
+            <button type="button" class="btn-close" aria-label="Đóng" style="pointer-events:auto" id="closeBattleAlert"></button>
+        </div>
         <section class="arena-hero text-white p-4 p-lg-5 mb-4">
             <div class="arena-hero-content row align-items-center g-4">
                 <div class="col-lg-8">
@@ -118,9 +122,9 @@
                             <span>Muốn bạn bè từ máy khác cùng chơi? Hãy dùng địa chỉ server mà cả hai đều truy cập được và có hỗ trợ WebSocket.</span>
                         </div>
                         <div id="battleModeConfig" class="battle-config-card">
-                            <h4 class="h6 fw-bold"><i class="bi bi-sliders me-2"></i>Chọn chế độ</h4>
+                            <h4 class="h6 fw-bold"><i class="bi bi-sliders me-2"></i>Thi đấu 1 đấu 1</h4>
                             <div class="row g-3">
-                                <div class="col-md-6">
+                                <div class="col-12">
                                     <label for="pvpJlptLevel" class="form-label">Cấp độ JLPT</label>
                                     <select id="pvpJlptLevel" class="form-select">
                                         <option value="N5" selected>N5</option>
@@ -130,23 +134,6 @@
                                         <option value="N1">N1</option>
                                     </select>
                                     <div class="form-text">Câu hỏi ngẫu nhiên theo cấp độ; trận tiếp tục đến khi một bên hết máu.</div>
-                                </div>
-                                <div class="col-md-6">
-                                    <label for="createMode" class="form-label">Kiểu thi đấu</label>
-                                    <select id="createMode" class="form-select">
-                                        <option value="1V1">1 VS 1 · 2 người</option>
-                                        <option value="TEAM">Team Battle</option>
-                                    </select>
-                                </div>
-                                <div id="teamSizeControl" class="col-md-6 d-none">
-                                    <label for="teamMaxPlayers" class="form-label">Số người trong trận</label>
-                                    <select id="teamMaxPlayers" class="form-select">
-                                        <option value="2">2 người</option>
-                                        <option value="4" selected>4 người</option>
-                                        <option value="6">6 người</option>
-                                        <option value="8">8 người</option>
-                                    </select>
-                                    <div class="form-text">Người chơi được chia đều thành hai đội.</div>
                                 </div>
                             </div>
                         </div>
@@ -1377,8 +1364,7 @@
             document.getElementById('statWinRate').textContent=Number(stats.winRate||0).toFixed(1)+'%';
             document.getElementById('statTotalScore').textContent=Number(stats.totalScore||0).toLocaleString();
             document.getElementById('statRank').textContent='Hạng 1V1: '+
-                (stats.rank1v1?'#'+stats.rank1v1:'—')+' · Team: '+
-                (stats.rankTeam?'#'+stats.rankTeam:'—');
+                (stats.rank1v1?'#'+stats.rank1v1:'—');
             const recent=document.getElementById('recentBattles');
             recent.replaceChildren();
             if(!(overview.recentBattles||[]).length) {
@@ -1438,7 +1424,7 @@
                     name.textContent=row.displayName||('Người chơi #'+row.userId);
                     const score=document.createElement('span');
                     score.className='small fw-bold text-nowrap';
-                    score.textContent=Number(row.totalScore||0).toLocaleString();
+                    score.textContent=Number(row.wins||0).toLocaleString()+' trận thắng';
                     item.append(rank,avatar,name,score);
                     preview.appendChild(item);
                 });
@@ -1503,16 +1489,17 @@
             }
         }
 
+        const battleAlert = document.getElementById('battleAlert');
+        const battleMessage = document.getElementById('battleMessage');
+        document.getElementById('closeBattleAlert').addEventListener('click', clearBattleMessage);
         function showBattleMessage(message, type='danger') {
-            const alert = document.getElementById('battleAlert');
-            alert.textContent = message;
-            alert.className = 'alert alert-' + type;
+            battleMessage.textContent = message;
+            battleAlert.className = 'alert alert-dismissible alert-' + type;
         }
 
         function clearBattleMessage() {
-            const alert = document.getElementById('battleAlert');
-            alert.textContent = '';
-            alert.className = 'alert d-none';
+            battleMessage.textContent = '';
+            battleAlert.classList.add('d-none');
         }
 
         function setAnswerFeedback(message,status,questionId) {
@@ -2016,10 +2003,6 @@
             if (roomId && !matchId) roomPoll=setInterval(loadRoomPlayers,2500);
         }
 
-        const teamMode = document.getElementById('createMode');
-        teamMode.addEventListener('change', () => {
-            document.getElementById('teamSizeControl').classList.toggle('d-none', teamMode.value !== 'TEAM');
-        });
         document.getElementById('pvpJlptLevel').addEventListener('change',event=>{
             selectedPvpLevel=event.currentTarget.value;
         });
@@ -2074,10 +2057,8 @@
             const button=event.currentTarget;
             setButtonBusy(button,true,'Đang tìm người chơi...');
             try {
-                const mode=teamMode.value;
-                const maxPlayers=mode==='1V1'?2:Number(document.getElementById('teamMaxPlayers').value);
                 const room=await api('/api/battle/matchmaking','POST',{
-                    mode,maxPlayers,jlptLevel:selectedPvpLevel
+                    mode:'1V1',maxPlayers:2,jlptLevel:selectedPvpLevel
                 },30000);
                 roomId=room.roomId;
                 roomHost=Number(room.hostUserId)===Number(currentUserId);
@@ -2108,10 +2089,8 @@
             const button=event.currentTarget;
             setButtonBusy(button,true,'Đang tạo phòng...');
             try {
-                const mode = teamMode.value;
-                const maxPlayers = mode === '1V1' ? 2 : Number(document.getElementById('teamMaxPlayers').value);
                 const room=await api('/api/battle/rooms','POST',{
-                    mode,maxPlayers,jlptLevel:selectedPvpLevel
+                    mode:'1V1',maxPlayers:2,jlptLevel:selectedPvpLevel
                 });
                 roomId=room.roomId;
                 roomHost=Number(room.hostUserId)===Number(currentUserId);

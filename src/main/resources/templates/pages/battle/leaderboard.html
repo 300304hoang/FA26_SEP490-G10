@@ -21,14 +21,9 @@
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
                     <div>
                         <h2 class="h4 arena-section-title mb-1">Xếp hạng người chơi</h2>
-                        <p class="text-muted mb-0">Chọn chế độ và kỳ thống kê cần xem.</p>
+                        <p class="text-muted mb-0">Chọn kỳ thống kê cần xem.</p>
                     </div>
                     <div class="d-flex flex-wrap gap-2">
-                        <label class="visually-hidden" for="mode">Chế độ thi đấu</label>
-                        <select id="mode" class="form-select">
-                            <option value="1V1">1 VS 1</option>
-                            <option value="TEAM">Team Battle</option>
-                        </select>
                         <label class="visually-hidden" for="period">Kỳ thống kê</label>
                         <select id="period" class="form-select">
                             <option value="ALL_TIME">Tất cả thời gian</option>
@@ -95,7 +90,7 @@
                 player.classList.add('mt-2');
                 const score=document.createElement('div');
                 score.className='h4 fw-bold mt-3 mb-1';
-                score.textContent=Number(row.totalScore||0).toLocaleString()+' điểm';
+                score.textContent=Number(row.wins||0).toLocaleString()+' trận thắng';
                 card.append(icon,rank,player,score);
                 column.appendChild(card);
                 podium.appendChild(column);
@@ -128,7 +123,7 @@
         }
 
         async function loadRanking() {
-            const mode=document.getElementById('mode').value;
+            const mode='1V1';
             const period=document.getElementById('period').value;
             const state=document.getElementById('leaderboardState');
             state.classList.remove('d-none');
@@ -150,7 +145,6 @@
                 state.textContent='Không thể tải dữ liệu xếp hạng. Hãy thử lại.';
             }
         }
-        document.getElementById('mode').addEventListener('change',loadRanking);
         document.getElementById('period').addEventListener('change',()=>{
             syncPeriodTabs();
             loadRanking();

@@ -51,6 +51,19 @@ class BattleMatchmakingTest {
     @Captor ArgumentCaptor<List<BattleMatchPlayer>> savedPlayers;
 
     @Test
+    void rejectsNewTeamRoomsAndMatchmakingBeforeWriting() {
+        for (Runnable action : List.<Runnable>of(
+                () -> service.createRoom(11L, "TEAM", 4, "N5"),
+                () -> service.findMatch(11L, " team ", 4, "N5"))) {
+            var error = org.junit.jupiter.api.Assertions.assertThrows(
+                    org.springframework.web.server.ResponseStatusException.class, action::run);
+            assertThat(error.getStatusCode().value()).isEqualTo(400);
+            assertThat(error.getReason()).contains("1 đấu 1");
+        }
+        org.mockito.Mockito.verifyNoInteractions(rooms, members, matches);
+    }
+
+    @Test
     void secondQuickSearchStartsOneMatchWithSharedQuestions() {
         when(rooms.save(any())).thenAnswer(call -> {
             BattleRoom room = call.getArgument(0);
@@ -274,19 +287,17 @@ class BattleMatchmakingTest {
     }
 
     @Test
-    void replacesStaleHostWithoutRemovingActiveTeammate() {
+    void existingTeamRoomReassignsHostWithoutRemovingActiveTeammate() {
         var room = room(true);
         room.setBattleMode("TEAM");
         room.setMaxPlayers(4);
         var stale = member(11, 95);
         var active = member(33, 60);
-        newRoom();
-        when(rooms.findWaitingPublicRoomsForMatchmaking("WAITING", "TEAM", 4, "N5")).thenReturn(List.of(room));
         when(rooms.findByRoomIdForUpdate(7L)).thenReturn(Optional.of(room));
         when(members.findByRoomIdAndUserId(7L, 11L)).thenReturn(Optional.of(stale));
-        when(members.findByRoomIdAndLeftAtIsNull(7L)).thenAnswer(call ->
-                new ArrayList<>(stale.getLeftAt() == null ? List.of(stale, active) : List.of(active)));
-        assertThat(service.findMatch(22L, "TEAM", 4, "N5")).isSameAs(room);
+        when(members.findByRoomIdAndLeftAtIsNull(7L)).thenReturn(List.of(active));
+        assertThat(service.leaveRoom(11L, 7L)).isSameAs(room);
+        assertThat(stale.getLeftAt()).isNotNull();
         assertThat(room.getHostUserId()).isEqualTo(33L);
         assertThat(room.getRoomStatus()).isEqualTo("WAITING");
         assertThat(active.getLeftAt()).isNull();

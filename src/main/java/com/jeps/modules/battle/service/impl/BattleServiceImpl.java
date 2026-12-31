@@ -73,10 +73,10 @@ public class BattleServiceImpl implements BattleService {
         validateUser(userId);
         String mode = normalizeMode(battleMode);
         String level=normalizeJlptLevel(jlptLevel);
-        if (mode.equals("1V1") && maxPlayers != 2) maxPlayers = 2;
-        if (mode.equals("TEAM") && (maxPlayers < 2 || maxPlayers > 8)) {
-            throw new ResponseStatusException(BAD_REQUEST, "Team Battle cần tối thiểu 2 và tối đa 8 người.");
+        if ("TEAM".equals(mode)) {
+            throw new ResponseStatusException(BAD_REQUEST, "Hiện chỉ hỗ trợ thi đấu 1 đấu 1.");
         }
+        maxPlayers = 2;
         String code;
         do { code = randomCode(); } while (roomRepository.existsByRoomCode(code));
         OffsetDateTime now = now();
@@ -100,12 +100,10 @@ public class BattleServiceImpl implements BattleService {
         validateUser(userId);
         String mode = normalizeMode(battleMode);
         String level=normalizeJlptLevel(jlptLevel);
-        if (mode.equals("1V1")) {
-            maxPlayers = 2;
-        } else if (maxPlayers < 2 || maxPlayers > 8 || maxPlayers % 2 != 0) {
-            throw new ResponseStatusException(BAD_REQUEST,
-                    "Ghép trận Team cần sức chứa chẵn từ 2 đến 8 người.");
+        if ("TEAM".equals(mode)) {
+            throw new ResponseStatusException(BAD_REQUEST, "Hiện chỉ hỗ trợ thi đấu 1 đấu 1.");
         }
+        maxPlayers = 2;
 
         roomRepository.lockMatchmakingQueue();
         List<BattleRoom> pending = new ArrayList<>();
